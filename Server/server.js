@@ -25,6 +25,7 @@ app.use(cors(
     }
 ));
 app.options(front_url, cors());
+app.get("/", (req, res) => res.json({ status: "ok" }));
 app.use("/spaces", require("./routes/spaceRoutes"));
 app.use("/users", require("./routes/userRoutes"));
 app.use(errorHandler);
@@ -86,8 +87,13 @@ io.on("connection", (socket) => {
     );
 });
 
-server.listen(port, () => {
-    console.log(`Server listening on port ${port}`);
-});
+// Run a long-lived server locally; on Vercel the exported app is the handler.
+if (require.main === module) {
+    server.listen(port, () => {
+        console.log(`Server listening on port ${port}`);
+    });
+}
+
+module.exports = app;
 
 // simpleGit().add(["./Action.js"]).commit(Date, { "--date": Date });

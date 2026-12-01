@@ -4,15 +4,11 @@ import Editor from "./Editor";
 
 export default function CodeArea({ spaceId }) {
   return (
-    <Box
-      sx={{
-        position: "relative",
-        height: "calc(100vh - 80px)",
-        borderRadius: 4,
-      }}
-    >
-      <Editor spaceId={spaceId} />
-      <CodeSettings />
+    <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+      <Box sx={{ flex: 1, minHeight: 0 }}>
+        <Editor spaceId={spaceId} />
+      </Box>
+      <CodeSettings spaceId={spaceId} />
     </Box>
   );
 }

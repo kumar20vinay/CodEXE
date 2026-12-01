@@ -1,95 +1,91 @@
-import { Box, Button, IconButton, Typography, TextField } from "@mui/material";
+import React, { useEffect, useState } from "react";
+import {
+  Box,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  TextField,
+} from "@mui/material";
+import LoadingButton from "@mui/lab/LoadingButton";
 import { useNavigate } from "react-router-dom";
-import CloseIcon from "@mui/icons-material/Close";
-import React, { useEffect } from "react";
+import axiosConfig from "../../utils/axiosConfig";
+import { serverErrorText } from "../common/Toast";
 
-export default function JoinSpace({
-  spaceId,
-  dispatch,
-  loggedInUser,
-  showJoinSpaceBackdrop,
-}) {
+export default function JoinSpace({ open, loggedInUser, dispatch }) {
   const navigate = useNavigate();
+  const [spaceId, setSpaceId] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (showJoinSpaceBackdrop) {
-      dispatch({ type: "updateSpaceId", payload: "" });
+    if (open) {
+      setSpaceId("");
+      setError("");
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showJoinSpaceBackdrop]);
+  }, [open]);
 
-  const handleJoin = () => {
-    navigate(`/space/${spaceId}`, {
-      state: {
-        spaceId,
-        name: loggedInUser.user.name,
-        email: loggedInUser.user.email,
-      },
-    });
-    dispatch({ type: "handleJoinBackdrop", payload: false });
+  const close = () => dispatch({ type: "closeDialog" });
+
+  const handleJoin = async (e) => {
+    e.preventDefault();
+    const id = spaceId.trim();
+    if (!id || loading) return;
+    setLoading(true);
+    try {
+      await axiosConfig.get(`/spaces/${id}`);
+      close();
+      navigate(`/space/${id}`, {
+        state: {
+          spaceId: id,
+          name: loggedInUser.user.name,
+          email: loggedInUser.user.email,
+        },
+      });
+    } catch (err) {
+      setError(serverErrorText(err, "Check the invite ID and try again."));
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
-    <Box
-      sx={{
-        width: "30vw",
-        backgroundColor: "background.paper",
-        borderRadius: 2,
-        display: "flex",
-        flexDirection: "column",
-        p: 3,
-      }}
-    >
-      <Box
-        sx={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-        }}
-      >
-        <Typography
-          variant="h2"
-          sx={{
-            color: "text.primary",
-            fontSize: 30,
-            fontWeight: 700,
-            pb: 4,
-          }}
-        >
-          Enter Session ID.
-        </Typography>
-
-        <IconButton
-          sx={{ color: "primary.main", mb: 4 }}
-          onClick={() =>
-            dispatch({ type: "handleJoinBackdrop", payload: false })
-          }
-        >
-          <CloseIcon sx={{ color: "error.main" }} />
-        </IconButton>
-      </Box>
-
-      <TextField
-        name="spaceId"
-        placeholder="Paste Invite ID"
-        sx={{ width: "100%", mb: 2 }}
-        value={spaceId}
-        onChange={(e) =>
-          dispatch({ type: "updateSpaceId", payload: e.target.value })
-        }
-      />
-
-      <Box sx={{ display: "flex", justifyContent: "space-between", mt: 2 }}>
-        <Box sx={{ display: "flex" }}>
-          <Button
-            variant="contained"
-            sx={{ height: "43px", mr: 2 }}
-            onClick={handleJoin}
-          >
-            Join
+    <Dialog open={open} onClose={close} fullWidth maxWidth="xs">
+      <Box component="form" onSubmit={handleJoin} noValidate>
+        <DialogTitle sx={{ fontWeight: 600, fontSize: "1.35rem" }}>
+          Join with invite ID
+        </DialogTitle>
+        <DialogContent>
+          <TextField
+            autoFocus
+            fullWidth
+            label="Invite ID"
+            value={spaceId}
+            error={Boolean(error)}
+            helperText={error || "Paste the ID someone shared with you."}
+            onChange={(e) => {
+              setSpaceId(e.target.value);
+              setError("");
+            }}
+            inputProps={{ spellCheck: false, style: { fontFamily: '"JetBrains Mono", monospace' } }}
+            sx={{ mt: 1 }}
+          />
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 3 }}>
+          <Button color="inherit" onClick={close}>
+            Cancel
           </Button>
-        </Box>
+          <LoadingButton
+            type="submit"
+            variant="contained"
+            loading={loading}
+            disabled={!spaceId.trim()}
+          >
+            Join space
+          </LoadingButton>
+        </DialogActions>
       </Box>
-    </Box>
+    </Dialog>
   );
 }

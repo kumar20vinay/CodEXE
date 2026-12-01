@@ -1,192 +1,104 @@
-import React, { useContext, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import {
-  Box,
-  Button,
-  TextField,
-  Alert,
-  AlertTitle,
-  Snackbar,
-  IconButton,
-} from "@mui/material";
+import React, { useEffect, useState } from "react";
+import { useNavigate, Link as RouterLink } from "react-router-dom";
+import { Box, TextField, Link } from "@mui/material";
 import LoadingButton from "@mui/lab/LoadingButton";
-import ArrowBackIcon from "@mui/icons-material/ArrowBack";
-import PersonAddIcon from "@mui/icons-material/PersonAdd";
-import axiosConfig from "../utils/axiosConfig";
 import isEmail from "validator/lib/isEmail";
+import axiosConfig from "../utils/axiosConfig";
 import useAuth from "../hooks/useAuth";
-import { ColorModeContext } from "../context/ColorModeContext";
-import { useTheme } from "@mui/material/styles";
-import DarkModeIcon from "@mui/icons-material/DarkMode";
-import LightModeIcon from "@mui/icons-material/LightMode";
+import AuthLayout from "../components/common/AuthLayout";
+import Toast, { serverErrorText } from "../components/common/Toast";
 
 const REGISTER_URL = "/users/register";
 
 function Register() {
   const [user, setUser] = useState({ name: "", email: "", password: "" });
-  const [error, setError] = useState(false);
-  const [message, setMessage] = useState({ title: "", data: "" });
-  const [disabled, setDisabled] = useState(true);
+  const [toast, setToast] = useState(null);
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const { setAuth } = useAuth();
-  const colorMode = useContext(ColorModeContext);
-  const theme = useTheme();
 
   useEffect(() => {
-    if (isEmail(user.email) && user.name && user.password) {
-      return setDisabled(false);
-    }
-    setDisabled(true);
-  }, [user]);
+    document.title = "Create account | CodEXE";
+  }, []);
+
+  const emailInvalid = user.email !== "" && !isEmail(user.email);
+  const canSubmit = isEmail(user.email) && user.name.trim() && user.password;
 
   const register = async (e) => {
     e.preventDefault();
+    if (!canSubmit || loading) return;
     setLoading(true);
     try {
       const res = await axiosConfig.post(REGISTER_URL, user);
-      if (res.status === 201) {
-        setAuth(res.data);
-        navigate("/dashboard", {
-          replace: true,
-        });
-      }
+      setAuth(res.data);
+      navigate("/dashboard", { replace: true });
     } catch (err) {
-      if (err?.response?.status === 400) {
-        setMessage({ title: "Error!", data: err.response.data.error });
-      } else {
-        setMessage({ title: "Error!", data: "No server response" });
-      }
-      setError(true);
+      setToast({
+        severity: "error",
+        title: "Couldn't create your account",
+        text: serverErrorText(err, "Please try again."),
+      });
     } finally {
       setLoading(false);
     }
   };
 
-  const handleKey = async (e) => {
-    if (e.code === "Enter") {
-      await register(e);
-    }
-  };
-
   return (
-    <>
-      <Snackbar
-        open={error}
-        onClose={() => setError(false)}
-        anchorOrigin={{ vertical: "top", horizontal: "right" }}
-        autoHideDuration={3000}
-      >
-        <Alert variant="filled" severity="error" sx={{ width: "100%" }}>
-          <AlertTitle>{message.title}</AlertTitle>
-          {message.data}
-        </Alert>
-      </Snackbar>
+    <AuthLayout
+      title="Create an account"
+      subtitle="Save spaces, rename files and come back to your code later."
+      footer={
+        <>
+          Already have an account?{" "}
+          <Link component={RouterLink} to="/login" color="secondary">
+            Log in
+          </Link>
+        </>
+      }
+    >
+      <Toast toast={toast} onClose={() => setToast(null)} />
       <Box
-        sx={{
-          backgroundColor: "background.default",
-          height: "100vh",
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          padding: 3,
-        }}
+        component="form"
+        onSubmit={register}
+        noValidate
+        sx={{ display: "flex", flexDirection: "column", gap: 2 }}
       >
-        <Box
-          sx={{
-            minWidth: { xs: "80vw", sm: "50vw", md: "30vw" },
-            backgroundColor: "background.paper",
-            borderRadius: 2,
-            display: "flex",
-            flexDirection: "column",
-            p: 3,
-            boxShadow: "0px 0px 10px rgba(0, 0, 0, 0.1)",
-          }}
+        <TextField
+          autoFocus
+          label="Name"
+          autoComplete="name"
+          value={user.name}
+          helperText="Shown to others in your spaces."
+          onChange={(e) => setUser({ ...user, name: e.target.value })}
+        />
+        <TextField
+          label="Email"
+          type="email"
+          autoComplete="email"
+          value={user.email}
+          error={emailInvalid}
+          helperText={emailInvalid ? "Enter a valid email address." : " "}
+          onChange={(e) => setUser({ ...user, email: e.target.value })}
+        />
+        <TextField
+          label="Password"
+          type="password"
+          autoComplete="new-password"
+          value={user.password}
+          onChange={(e) => setUser({ ...user, password: e.target.value })}
+        />
+        <LoadingButton
+          type="submit"
+          size="large"
+          variant="contained"
+          loading={loading}
+          disabled={!canSubmit}
+          sx={{ mt: 1 }}
         >
-          <Box
-            sx={{
-              display: "flex",
-              marginBottom: 3,
-              // width:"100vh",
-              justifyContent: "space-between",
-              alignItems: "flex-start",
-            }}
-          >
-            <Box
-                component="img"
-                sx={{
-                  height: "60px",
-                  width: "70px",
-                }}
-                alt="No spaces found"
-                src="/logo1.png"
-              />
-
-            <IconButton onClick={colorMode.toggleColorMode}>
-              {theme.palette.mode === "light" ? (
-                <DarkModeIcon sx={{ fontSize: 28 }} />
-              ) : (
-                <LightModeIcon sx={{ fontSize: 28 }} />
-              )}
-            </IconButton>
-          </Box>
-
-          <TextField
-            autoFocus
-            error={user.email === "" ? false : !isEmail(user.email)}
-            name="email"
-            placeholder="Email"
-            sx={{ width: "100%", marginBottom: 2 }}
-            value={user.email}
-            onChange={(e) => setUser({ ...user, email: e.target.value })}
-            onKeyUp={!disabled ? handleKey : null}
-          />
-
-          <TextField
-            name="name"
-            placeholder="Name"
-            sx={{ width: "100%", marginBottom: 2 }}
-            value={user.name}
-            onChange={(e) => setUser({ ...user, name: e.target.value })}
-            onKeyUp={!disabled ? handleKey : null}
-          />
-
-          <TextField
-            type="password"
-            name="password"
-            placeholder="Password"
-            sx={{ width: "100%", marginBottom: 2 }}
-            value={user.password}
-            onChange={(e) => setUser({ ...user, password: e.target.value })}
-            onKeyUp={!disabled ? handleKey : null}
-          />
-
-          <Box sx={{ display: "flex", justifyContent: "space-between" }}>
-            <Button
-              sx={{ height: "45px", marginTop: 2 }}
-              onClick={() => navigate("/")}
-              startIcon={<ArrowBackIcon />}
-            >
-              Back
-            </Button>
-
-            <LoadingButton
-              loading={loading}
-              variant="contained"
-              startIcon={<PersonAddIcon />}
-              onClick={register}
-              sx={{
-                height: "45px",
-                marginTop: 2,
-              }}
-              disabled={disabled}
-            >
-              Register
-            </LoadingButton>
-          </Box>
-        </Box>
+          Create account
+        </LoadingButton>
       </Box>
-    </>
+    </AuthLayout>
   );
 }
 

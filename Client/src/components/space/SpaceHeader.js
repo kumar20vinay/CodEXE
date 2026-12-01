@@ -1,154 +1,200 @@
-import React, { useContext, useState } from "react";
-import {
-  Box,
-  Button,
-  IconButton,
-  Alert,
-  AlertTitle,
-  Snackbar,
-} from "@mui/material";
-import SaveIcon from "@mui/icons-material/Save";
-import { useLocation, useNavigate } from "react-router-dom";
+import React, { useEffect, useState, useCallback } from "react";
+import { Box, Button, IconButton, TextField, Tooltip, Typography } from "@mui/material";
+import LoadingButton from "@mui/lab/LoadingButton";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import { Link as RouterLink, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import axiosConfig from "../../utils/axiosConfig";
-import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import { copySpaceId } from "../../utils/copySpaceId";
-import DarkModeIcon from "@mui/icons-material/DarkMode";
-import LightModeIcon from "@mui/icons-material/LightMode";
-import { ColorModeContext } from "../../context/ColorModeContext";
-import { useTheme } from "@mui/material/styles";
-import ActiveUsers from "./ActiveUsers";
 import { socket } from "../../socket";
 import ACTIONS from "../../utils/Actions";
+import ActiveUsers from "./ActiveUsers";
+import BrandMark from "../common/BrandMark";
+import ColorModeToggle from "../common/ColorModeToggle";
+import Toast from "../common/Toast";
 
-function SpaceHeader({ loggedInUser }) {
+function FileName({ canEdit, spaceId }) {
+  const dispatch = useDispatch();
+  const currentData = useSelector((s) => s.spaceReducer.currentData);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+
+  const start = () => {
+    setDraft(currentData?.fileName || "");
+    setEditing(true);
+  };
+
+  const commit = (e) => {
+    e.preventDefault();
+    const fileName = draft.trim();
+    if (fileName && fileName !== currentData?.fileName) {
+      socket.emit(ACTIONS.FILE_METADATA_CHANGE, {
+        spaceId,
+        fileLang: currentData?.fileLang,
+        fileName,
+      });
+      dispatch({ type: "patchCurrentData", payload: { fileName } });
+    }
+    setEditing(false);
+  };
+
+  if (editing) {
+    return (
+      <Box component="form" onSubmit={commit} sx={{ display: "flex" }}>
+        <TextField
+          autoFocus
+          size="small"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => e.key === "Escape" && setEditing(false)}
+          inputProps={{ "aria-label": "File name", style: { paddingBlock: 4 } }}
+          sx={{ width: 180 }}
+        />
+      </Box>
+    );
+  }
+
+  return (
+    <Box sx={{ display: "flex", alignItems: "center", minWidth: 0 }}>
+      <Typography sx={{ color: "text.secondary", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        {currentData?.fileName}
+      </Typography>
+      {canEdit && (
+        <Tooltip title="Rename file">
+          <IconButton size="small" onClick={start} aria-label="Rename file" sx={{ ml: 0.25 }}>
+            <EditOutlinedIcon sx={{ fontSize: 16 }} />
+          </IconButton>
+        </Tooltip>
+      )}
+    </Box>
+  );
+}
+
+function SpaceHeader({ loggedInUser, spaceId, identity }) {
   const navigate = useNavigate();
   const state = useSelector((state) => state.spaceReducer);
   const dispatch = useDispatch();
-  const [loadError, setLoadError] = useState(false);
-  const [success, setSuccess] = useState(false);
-  const location = useLocation();
-  const colorMode = useContext(ColorModeContext);
-  const theme = useTheme();
+  const [toast, setToast] = useState(null);
+  const [saving, setSaving] = useState(false);
 
-  const handleSave = async () => {
+  const handleSave = useCallback(async () => {
+    setSaving(true);
     try {
-      await axiosConfig.put(`/spaces/${location.pathname.split("/")[2]}`, {
-        spaceData: state.spaceData,
+      await axiosConfig.put(`/spaces/${spaceId}`, { spaceData: state.spaceData });
+      setToast({ severity: "success", title: "Saved" });
+    } catch {
+      setToast({
+        severity: "error",
+        title: "Couldn't save",
+        text: "Your changes are still here. Try again in a moment.",
       });
-      setSuccess(true);
-      dispatch({
-        type: "updateMessage",
-        payload: {
-          title: "Saved!",
-          data: "This space data is now up to date",
-        },
-      });
-    } catch (e) {
-      setLoadError(true);
-      dispatch({
-        type: "updateMessage",
-        payload: {
-          title: "Cannot save space data at the moment!",
-          data: "Try again later!",
-        },
-      });
+    } finally {
+      setSaving(false);
     }
-  };
+  }, [spaceId, state.spaceData]);
+
+  // Cmd/Ctrl+S saves, as in any editor.
+  useEffect(() => {
+    if (!loggedInUser) return;
+    const onKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        handleSave();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [loggedInUser, handleSave]);
 
   const handleCopy = () => {
-    const { status, message } = copySpaceId(location.pathname.split("/")[2]);
-    setSuccess(status);
-    dispatch({
-      type: "updateMessage",
-      payload: message,
-    });
+    const { message } = copySpaceId(spaceId);
+    setToast({ severity: "success", title: message.title, text: message.data });
+  };
+
+  const handleLeave = () => {
+    socket.emit(ACTIONS.LEAVE, { spaceId, name: identity.name, email: identity.email });
+    dispatch({ type: "resetSpaceState" });
+    navigate(loggedInUser ? "/dashboard" : "/");
   };
 
   return (
     <>
-      <Snackbar
-        open={loadError}
-        onClose={() => setLoadError(false)}
-        anchorOrigin={{ vertical: "top", horizontal: "right" }}
-        autoHideDuration={3000}
-      >
-        <Alert variant="filled" severity="error" sx={{ width: "100%" }}>
-          <AlertTitle>{state.message.title}</AlertTitle>
-          {state.message.data}
-        </Alert>
-      </Snackbar>
-
-      <Snackbar
-        open={success}
-        onClose={() => setSuccess(false)}
-        anchorOrigin={{ vertical: "top", horizontal: "right" }}
-        autoHideDuration={3000}
-      >
-        <Alert variant="filled" severity="success" sx={{ width: "100%" }}>
-          <AlertTitle>{state.message.title}</AlertTitle>
-          {state.message.data}
-        </Alert>
-      </Snackbar>
-
+      <Toast toast={toast} onClose={() => setToast(null)} />
       <Box
+        component="header"
         sx={{
           display: "flex",
-          justifyContent: "space-between",
-          pl: 1,
-          pr: 1,
+          alignItems: "center",
+          gap: { xs: 1, md: 2 },
+          px: { xs: 1.5, md: 2.5 },
+          height: 56,
+          flexShrink: 0,
+          borderBottom: 1,
+          borderColor: "divider",
+          backgroundColor: "background.paper",
         }}
       >
         <Box
-                component="img"
-                sx={{
-                  height: "60px",
-                  width: "70px",
-                }}
-                alt="No spaces found"
-                src="/logo1.png"
-              />
+          component={RouterLink}
+          to={loggedInUser ? "/dashboard" : "/"}
+          onClick={(e) => {
+            e.preventDefault();
+            handleLeave();
+          }}
+          aria-label="Leave space and go back"
+          sx={{ display: "flex", borderRadius: 1 }}
+        >
+          <BrandMark size={30} />
+        </Box>
+
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 0, flex: 1 }}>
+          <Typography
+            component="h1"
+            sx={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+          >
+            {state.spaceName}
+          </Typography>
+          <Typography aria-hidden sx={{ color: "divider", display: { xs: "none", sm: "block" } }}>
+            /
+          </Typography>
+          <Box sx={{ display: { xs: "none", sm: "flex" }, minWidth: 0 }}>
+            <FileName canEdit={Boolean(loggedInUser)} spaceId={spaceId} />
+          </Box>
+        </Box>
 
         <ActiveUsers activeUsers={state.activeUsers} />
 
-        <Box sx={{ display: "flex" , alignItems:"center"}}>
-          <IconButton sx={{ color: "text.primary" }} onClick={handleCopy}>
-            <ContentCopyIcon />
-          </IconButton>
-
-          {loggedInUser && (
-            <IconButton onClick={handleSave} sx={{ color: "text.primary" }}>
-              <SaveIcon />
-            </IconButton>
-          )}
-          <Box>
-            <IconButton
-              onClick={colorMode.toggleColorMode}
-              sx={{ color: "text.primary" }}
-            >
-              {theme.palette.mode === "light" ? (
-                <DarkModeIcon />
-              ) : (
-                <LightModeIcon />
-              )}
-            </IconButton>
-
+        <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+          <Tooltip title="Copy invite ID">
             <Button
-              variant="contained"
-              sx={{ ml: 1 }}
-              onClick={() => {
-                socket.emit(ACTIONS.LEAVE, {
-                  spaceId: location.pathname.split("/")[2],
-                  name: location.state.name,
-                  email: location.state.email,
-                });
-                dispatch({ type: "resetSpaceState" });
-                loggedInUser ? navigate("/dashboard") : navigate("/");
+              color="inherit"
+              onClick={handleCopy}
+              startIcon={<ContentCopyIcon fontSize="small" />}
+              aria-label="Copy invite ID"
+              sx={{
+                minWidth: 0,
+                px: { xs: 1, md: 1.75 },
+                "& .MuiButton-startIcon": { mr: { xs: 0, md: 1 } },
               }}
             >
-              Leave Session
+              <Box component="span" sx={{ display: { xs: "none", md: "inline" } }}>
+                Invite
+              </Box>
             </Button>
-          </Box>
+          </Tooltip>
+          {loggedInUser && (
+            <Tooltip title="Save (Ctrl+S / ⌘S)">
+              <LoadingButton variant="outlined" color="inherit" onClick={handleSave} loading={saving}>
+                Save
+              </LoadingButton>
+            </Tooltip>
+          )}
+          <ColorModeToggle />
+          <Button variant="contained" onClick={handleLeave} sx={{ ml: 0.5 }}>
+            Leave
+          </Button>
         </Box>
       </Box>
     </>

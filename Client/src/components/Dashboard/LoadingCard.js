@@ -1,46 +1,38 @@
-import { Card, CardActions, CardContent, Skeleton } from "@mui/material";
+import { Box, Skeleton } from "@mui/material";
 
 export default function LoadingCard() {
   return (
-    <Card
+    <Box
+      aria-busy="true"
+      aria-label="Loading spaces"
       sx={{
-        backgroundColor: "background.secondary",
-        m: 1,
-        mb: 2,
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        p: 1,
-        boxShadow: "0px 0px 10px 0px rgba(0,0,0,0.3)",
-        minWidth: "70vw",
+        border: 1,
+        borderColor: "divider",
+        borderRadius: "14px",
+        overflow: "hidden",
+        backgroundColor: "background.paper",
       }}
     >
-      <CardContent>
-        <Skeleton
-          animation="wave"
-          variant="text"
-          width={500}
-          sx={{ fontSize: 20, fontWeight: 700, mb: 1 }}
-        />
-        <Skeleton
-          animation="wave"
-          variant="text"
-          width={400}
-          sx={{ fontSize: 15, mb: 1 }}
-        />
-        <Skeleton
-          animation="wave"
-          variant="text"
-          width={300}
-          sx={{ fontSize: 11 }}
-        />
-      </CardContent>
-      <CardActions>
-        <Skeleton animation="wave" variant="circular" width={40} height={40} />
-        <Skeleton animation="wave" variant="circular" width={40} height={40} />
-        <Skeleton animation="wave" variant="circular" width={40} height={40} />
-        <Skeleton animation="wave" variant="circular" width={40} height={40} />
-      </CardActions>
-    </Card>
+      {[0, 1, 2].map((i) => (
+        <Box
+          key={i}
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            px: 3,
+            py: 2.5,
+            borderTop: i ? 1 : 0,
+            borderColor: "divider",
+          }}
+        >
+          <Box sx={{ width: "40%" }}>
+            <Skeleton variant="text" sx={{ fontSize: "1.1rem" }} />
+            <Skeleton variant="text" width="60%" />
+          </Box>
+          <Skeleton variant="rounded" width={96} height={36} />
+        </Box>
+      ))}
+    </Box>
   );
 }

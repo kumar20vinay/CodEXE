@@ -1,150 +1,103 @@
-import React from "react";
-import {
-  Box,
-  Typography,
-  Button,
-  Backdrop,
-  OutlinedInput,
-  InputAdornment,
-  IconButton,
-} from "@mui/material";
+import React, { useMemo, useState } from "react";
+import { Box, Typography, Button, TextField, InputAdornment } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
+import SearchIcon from "@mui/icons-material/Search";
 import ListSpaces from "./ListSpaces";
 import CreateSpace from "./CreateSpace";
-import SearchIcon from "@mui/icons-material/Search";
 import JoinSpace from "./JoinSpace";
-import RocketLaunchIcon from "@mui/icons-material/RocketLaunch";
 
-function UserSpaces({
-  setMessage,
-  setSuccess,
-  setError,
-  loggedInUser,
-  listSpaces,
-  originalSpace,
-  dispatch,
-  showCreateSpaceBackdrop,
-  showJoinSpaceBackdrop,
-  spaceId,
-  spaceName,
-}) {
-  function searchQuery(searchTerm) {
-    if (searchTerm !== "") {
-      const filteredSpaces = originalSpace.filter((space) => {
-        return (
-          space.spaceId.includes(searchTerm) ||
-          space.spaceName.toLowerCase().includes(searchTerm.toLowerCase())
-        );
-      });
-      dispatch({ type: "updateListSpaces", payload: filteredSpaces });
-    } else {
-      dispatch({ type: "updateListSpaces", payload: originalSpace });
-    }
-  }
+function UserSpaces({ loggedInUser, spaces, dialog, dispatch, notify }) {
+  const [query, setQuery] = useState("");
+
+  const visible = useMemo(() => {
+    if (!spaces || !query.trim()) return spaces;
+    const q = query.trim().toLowerCase();
+    return spaces.filter(
+      (s) => s.spaceId.includes(q) || s.spaceName.toLowerCase().includes(q)
+    );
+  }, [spaces, query]);
+
+  const hasSpaces = spaces && spaces.length > 0;
 
   return (
     <>
-      <Backdrop
+      <CreateSpace
+        open={dialog === "create"}
+        loggedInUser={loggedInUser}
+        dispatch={dispatch}
+        notify={notify}
+      />
+      <JoinSpace
+        open={dialog === "join"}
+        loggedInUser={loggedInUser}
+        dispatch={dispatch}
+      />
+
+      <Box
         sx={{
-          zIndex: 5,
-          backdropFilter: "blur(5px)",
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "flex-end",
+          justifyContent: "space-between",
+          gap: 2,
+          mb: 3,
         }}
-        open={showCreateSpaceBackdrop}
       >
-        <CreateSpace
-          spaceId={spaceId}
-          spaceName={spaceName}
-          setError={setError}
-          setSuccess={setSuccess}
-          setMessage={setMessage}
-          loggedInUser={loggedInUser}
-          dispatch={dispatch}
-          showCreateSpaceBackdrop={showCreateSpaceBackdrop}
-        />
-      </Backdrop>
-
-      <Backdrop
-        sx={{ zIndex: 5, backdropFilter: "blur(5px)" }}
-        open={showJoinSpaceBackdrop}
-      >
-        <JoinSpace
-          spaceId={spaceId}
-          loggedInUser={loggedInUser}
-          dispatch={dispatch}
-          showJoinSpaceBackdrop={showJoinSpaceBackdrop}
-        />
-      </Backdrop>
-      <Box sx={{ display: "flex", justifyContent: "center",flexDirection: "column"}}>
-        <Box sx={{  display: "flex", flexDirection: "column", height: "100vh"}}>
-          <Box
-            sx={{
-              p: 1,
-              pt: 1,
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              backgroundColor: "background.paper", 
-            }}
+        <Box>
+          <Typography variant="h2" component="h1">
+            Your spaces
+          </Typography>
+          <Typography sx={{ color: "text.secondary", mt: 0.5 }}>
+            {spaces === undefined
+              ? "Loading…"
+              : spaces.length === 1
+              ? "1 space"
+              : `${spaces.length} spaces`}
+          </Typography>
+        </Box>
+        <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap" }}>
+          <Button
+            variant="outlined"
+            color="inherit"
+            onClick={() => dispatch({ type: "openDialog", payload: "join" })}
           >
-            <Typography
-              sx={{
-                fontSize: 40,
-                fontWeight: 700,
-                pr: 5,
-                color: "text.primary",
-              }}
-            >
-              Your Sessions
-            </Typography>
-
-            <OutlinedInput
-              disabled={!listSpaces}
-              size="small"
-              sx={{ minWidth: "30%" }}
-              onChange={(e) => searchQuery(e.target.value)}
-              endAdornment={
-                <InputAdornment position="end">
-                  <IconButton edge="end">
-                    <SearchIcon />
-                  </IconButton>
-                </InputAdornment>
-              }
-            />
-            <Box>
-              <Button
-                variant="outlined"
-                startIcon={<RocketLaunchIcon />}
-                sx={{ mr: 2 }}
-                onClick={() =>
-                  dispatch({ type: "handleJoinBackdrop", payload: true })
-                }
-              >
-                Join a Session
-              </Button>
-              <Button
-                variant="contained"
-                startIcon={<AddIcon />}
-                onClick={() =>
-                  dispatch({ type: "handleCreateBackdrop", payload: true })
-                }
-              >
-                Create a New Session 
-              </Button>
-            </Box>
-          </Box>
-
-          <Box sx={{ flex: 1, mb:"20vh",overflowY: "scroll", p: 2 }}>
-            <ListSpaces
-              setMessage={setMessage}
-              setSuccess={setSuccess}
-              setError={setError}
-              loggedInUser={loggedInUser}
-              listSpaces={listSpaces}
-              dispatch={dispatch}
-            />
-          </Box>
+            Join with invite ID
+          </Button>
+          <Button
+            variant="contained"
+            startIcon={<AddIcon />}
+            onClick={() => dispatch({ type: "openDialog", payload: "create" })}
+          >
+            New space
+          </Button>
         </Box>
       </Box>
+
+      {hasSpaces && (
+        <TextField
+          size="small"
+          placeholder="Search by name or invite ID"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          inputProps={{ "aria-label": "Search spaces" }}
+          InputProps={{
+            startAdornment: (
+              <InputAdornment position="start">
+                <SearchIcon fontSize="small" />
+              </InputAdornment>
+            ),
+          }}
+          sx={{ mb: 2, width: { xs: "100%", sm: 360 } }}
+        />
+      )}
+
+      <ListSpaces
+        spaces={visible}
+        isFiltered={Boolean(query.trim())}
+        loggedInUser={loggedInUser}
+        dispatch={dispatch}
+        notify={notify}
+      />
     </>
   );
 }

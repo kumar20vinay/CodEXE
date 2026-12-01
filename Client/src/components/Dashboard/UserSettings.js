@@ -4,400 +4,230 @@ import {
   Typography,
   Button,
   TextField,
-  FormControl,
-  InputLabel,
-  Select,
   MenuItem,
   ListSubheader,
-  Card,
-  CardContent,
-  CardActions,
-  Alert,
-  AlertTitle,
-  Snackbar,
 } from "@mui/material";
 import LoadingButton from "@mui/lab/LoadingButton";
 import axiosConfig from "../../utils/axiosConfig";
 import useLocalStorage from "../../hooks/useLocalStorage";
+import { LANGUAGES, EDITOR_THEMES } from "../../utils/editorOptions";
 
-function UserSettings({ loggedInUser, setLoggedInUser }) {
+function Section({ title, description, children, onSubmit }) {
   return (
-    <Box sx={{ display: "flex", justifyContent: "center" }}>
-      <Preferences
-        loggedInUser={loggedInUser}
-        setLoggedInUser={setLoggedInUser}
-      />
-      <PasswordChange loggedInUser={loggedInUser} />
+    <Box
+      component="form"
+      onSubmit={onSubmit}
+      noValidate
+      sx={{
+        p: { xs: 2.5, sm: 3.5 },
+        border: 1,
+        borderColor: "divider",
+        borderRadius: "14px",
+        backgroundColor: "background.paper",
+        display: "flex",
+        flexDirection: "column",
+        gap: 2.5,
+      }}
+    >
+      <Box>
+        <Typography variant="h3" component="h2">
+          {title}
+        </Typography>
+        <Typography variant="body2" sx={{ color: "text.secondary", mt: 0.5 }}>
+          {description}
+        </Typography>
+      </Box>
+      {children}
     </Box>
   );
 }
 
-const Preferences = ({ loggedInUser, setLoggedInUser }) => {
-  const [edit, setEdit] = useState(false);
-  const [newName, setNewName] = useState(loggedInUser.user.name);
-  const [newLanguage, setNewLanguage] = useState(loggedInUser.user.language);
-  const [newTheme, setNewTheme] = useState(loggedInUser.user.theme);
-  const [success, setSuccess] = useState(false);
-  const [error, setError] = useState(false);
-  const [message, setMessage] = useState({ title: "", data: "" });
+function UserSettings({ loggedInUser, setLoggedInUser, notify }) {
+  return (
+    <>
+      <Typography variant="h2" component="h1" sx={{ mb: 3 }}>
+        Settings
+      </Typography>
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" },
+          gap: 3,
+          alignItems: "start",
+        }}
+      >
+        <Preferences
+          loggedInUser={loggedInUser}
+          setLoggedInUser={setLoggedInUser}
+          notify={notify}
+        />
+        <PasswordChange loggedInUser={loggedInUser} notify={notify} />
+      </Box>
+    </>
+  );
+}
+
+const Preferences = ({ loggedInUser, setLoggedInUser, notify }) => {
+  const saved = {
+    name: loggedInUser.user.name,
+    language: loggedInUser.user.language || "javascript",
+    theme: loggedInUser.user.theme || "aura",
+  };
+  const [name, setName] = useState(saved.name);
+  const [language, setLanguage] = useState(saved.language);
+  const [theme, setTheme] = useState(saved.theme);
+  const [loading, setLoading] = useState(false);
   const [localUser, setLocalUser] = useLocalStorage("user", null);
-  const handleSave = async () => {
+
+  const dirty =
+    name !== saved.name || language !== saved.language || theme !== saved.theme;
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    if (!dirty || !name.trim() || loading) return;
+    setLoading(true);
+    const changes = { theme, language, name: name.trim() };
     try {
-      const res = await axiosConfig.put(
-        "/users/update",
-        {
-          theme: newTheme,
-          language: newLanguage,
-          name: newName,
-        },
-        {
-          headers: { Authorization: `Bearer ${loggedInUser.token}` },
-        }
-      );
-      setLocalUser({
-        ...localUser,
-        user: {
-          ...localUser.user,
-          theme: newTheme,
-          language: newLanguage,
-          name: newName,
-        },
+      await axiosConfig.put("/users/update", changes, {
+        headers: { Authorization: `Bearer ${loggedInUser.token}` },
       });
-      setLoggedInUser({
-        ...loggedInUser,
-        user: {
-          ...loggedInUser.user,
-          theme: newTheme,
-          language: newLanguage,
-          name: newName,
-        },
-      });
-      setMessage({ title: res.data.title, data: res.data.data });
-      setSuccess(true);
-    } catch (e) {
-      setNewTheme(loggedInUser.user.theme);
-      setNewLanguage(loggedInUser.user.language);
-      setNewName(loggedInUser.user.name);
-      setMessage({
-        title: "Internal Server Error!",
-        data: "Please try again later",
-      });
-      setError(true);
+      setLocalUser({ ...localUser, user: { ...localUser.user, ...changes } });
+      setLoggedInUser({ ...loggedInUser, user: { ...loggedInUser.user, ...changes } });
+      setName(changes.name);
+      notify("success", "Profile saved");
+    } catch {
+      notify("error", "Couldn't save your profile", "Please try again.");
     } finally {
-      setEdit(false);
+      setLoading(false);
     }
   };
 
+  const reset = () => {
+    setName(saved.name);
+    setLanguage(saved.language);
+    setTheme(saved.theme);
+  };
+
   return (
-    <>
-      <Snackbar
-        open={success}
-        onClose={() => setSuccess(false)}
-        anchorOrigin={{ vertical: "top", horizontal: "right" }}
-        autoHideDuration={2500}
+    <Section
+      title="Profile"
+      description="Your name is shown to others in a space. Defaults apply to new files and the editor."
+      onSubmit={handleSave}
+    >
+      <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} />
+      <TextField
+        select
+        label="Favourite language"
+        value={language}
+        onChange={(e) => setLanguage(e.target.value)}
       >
-        <Alert variant="filled" severity="success" sx={{ width: "100%" }}>
-          <AlertTitle>{message.title}</AlertTitle>
-          {message.data}
-        </Alert>
-      </Snackbar>
-
-      <Snackbar
-        open={error}
-        onClose={() => setError(false)}
-        anchorOrigin={{ vertical: "top", horizontal: "right" }}
-        autoHideDuration={3000}
+        {LANGUAGES.map((l) => (
+          <MenuItem key={l.value} value={l.value}>
+            {l.label}
+          </MenuItem>
+        ))}
+      </TextField>
+      <TextField
+        select
+        label="Editor theme"
+        value={theme}
+        onChange={(e) => setTheme(e.target.value)}
       >
-        <Alert variant="filled" severity="error" sx={{ width: "100%" }}>
-          <AlertTitle>{message.title}</AlertTitle>
-          {message.data}
-        </Alert>
-      </Snackbar>
-
-      <Card
-        sx={{
-          p: 1,
-          boxShadow:
-            "0px 0px 2.9px rgba(0, 0, 0, 0.07),0px 0px 6.7px rgba(0, 0, 0, 0.052),0px 0px 12.1px rgba(0, 0, 0, 0.044),0px 0px 20.1px rgba(0, 0, 0, 0.038), 0px 0px 33.1px rgba(0, 0, 0, 0.032),0px 0px 57.8px rgba(0, 0, 0, 0.026),0px 0px 125px rgba(0, 0, 0, 0.018)",
-          backgroundColor: "background.paper",
-          borderRadius: 2,
-          mt: 5,
-          width: "400px",
-        }}
-      >
-        <CardContent>
-          <Box sx={{ display: "flex", flexDirection: "column" }}>
-            <Box sx={{ mb: 5 }}>
-              <Typography
-                variant="h2"
-                sx={{
-                  color: "text.primary",
-                  fontSize: 20,
-                  fontWeight: 700,
-                  mb: 2,
-                }}
-              >
-              Name.
-              </Typography>
-              <Box sx={{ display: "flex" }}>
-                <TextField
-                  disabled={!edit}
-                  name="name"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  sx={{ width: "100%" }}
-                />
-              </Box>
-            </Box>
-
-            <Box sx={{ mb: 5 }}>
-              <Typography
-                variant="h2"
-                sx={{
-                  color: "text.primary",
-                  fontSize: 20,
-                  fontWeight: 700,
-                  mb: 2,
-                }}
-              >
-              Favourite language.
-              </Typography>
-              <FormControl sx={{ width: "100%" }}>
-                <InputLabel id="language-label">Language</InputLabel>
-                <Select
-                  disabled={!edit}
-                  labelId="language-label"
-                  id="language"
-                  value={newLanguage}
-                  label="Language"
-                  onChange={(e) => setNewLanguage(e.target.value)}
-                >
-                  <MenuItem value={"cpp"}>C++</MenuItem>
-                  <MenuItem value={"java"}>Java</MenuItem>
-                  <MenuItem value={"javascript"}>Javascript</MenuItem>
-                  <MenuItem value={"python"}>Python</MenuItem>
-                </Select>
-              </FormControl>
-            </Box>
-
-            <Box>
-              <Typography
-                variant="h2"
-                sx={{
-                  color: "text.primary",
-                  fontSize: 20,
-                  fontWeight: 700,
-                  mb: 2,
-                }}
-              >
-              Favourite theme.
-              </Typography>
-              <FormControl sx={{ width: "100%" }}>
-                <InputLabel id="theme-label">Theme</InputLabel>
-                <Select
-                  disabled={!edit}
-                  labelId="theme-label"
-                  id="theme"
-                  value={newTheme}
-                  label="Theme"
-                  onChange={(e) => setNewTheme(e.target.value)}
-                >
-                  <ListSubheader
-                    sx={{
-                      opacity: 0.5,
-                    }}
-                  >
-                    Light
-                  </ListSubheader>
-                  <MenuItem value={"githubLight"}>Github Light</MenuItem>
-                  <MenuItem value={"tokyoNightDay"}>Tokyo Night Day</MenuItem>
-                  <MenuItem value={"xcodeLight"}>Xcode Light</MenuItem>
-                  <ListSubheader
-                    sx={{
-                      opacity: 0.5,
-                    }}
-                  >
-                    Dark
-                  </ListSubheader>
-                  <MenuItem value={"aura"}>Aura</MenuItem>
-                  <MenuItem value={"dracula"}>Dracula</MenuItem>
-                  <MenuItem value={"githubDark"}>Github Dark</MenuItem>
-                  <MenuItem value={"tokyoNight"}>Tokyo Night</MenuItem>
-                  <MenuItem value={"tokyoNightStorm"}>
-                    Tokyo Night Storm
-                  </MenuItem>
-                  <MenuItem value={"vscodeDark"}>VSCode Dark</MenuItem>
-                  <MenuItem value={"xcodeDark"}>Xcode Dark</MenuItem>
-                </Select>
-              </FormControl>
-            </Box>
-          </Box>
-        </CardContent>
-        <CardActions>
-          {edit ? (
-            <>
-              <Button
-                variant="contained"
-                color="warning"
-                onClick={handleSave}
-                sx={{ mr: 2, ml: 1 }}
-              >
-                Save
-              </Button>
-              <Button variant="outlined" onClick={() => setEdit(false)}>
-                Cancel
-              </Button>
-            </>
-          ) : (
-            <Button
-              variant="contained"
-              onClick={() => setEdit(true)}
-              sx={{ ml: 1 }}
-            >
-              Edit
-            </Button>
-          )}
-        </CardActions>
-      </Card>
-    </>
+        {Object.entries(EDITOR_THEMES).flatMap(([group, themes]) => [
+          <ListSubheader key={group}>{group}</ListSubheader>,
+          ...themes.map((t) => (
+            <MenuItem key={t.value} value={t.value}>
+              {t.label}
+            </MenuItem>
+          )),
+        ])}
+      </TextField>
+      <Box sx={{ display: "flex", gap: 1, justifyContent: "flex-end" }}>
+        <Button color="inherit" onClick={reset} disabled={!dirty || loading}>
+          Discard changes
+        </Button>
+        <LoadingButton
+          type="submit"
+          variant="contained"
+          loading={loading}
+          disabled={!dirty || !name.trim()}
+        >
+          Save changes
+        </LoadingButton>
+      </Box>
+    </Section>
   );
 };
 
-const PasswordChange = ({ loggedInUser }) => {
+const PasswordChange = ({ loggedInUser, notify }) => {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [success, setSuccess] = useState(false);
-  const [error, setError] = useState(false);
-  const [message, setMessage] = useState({ title: "", data: "" });
-  const handlePassword = async () => {
+
+  const mismatch = confirmPassword !== "" && confirmPassword !== newPassword;
+  const canSubmit = currentPassword && newPassword && confirmPassword && !mismatch;
+
+  const handlePassword = async (e) => {
+    e.preventDefault();
+    if (!canSubmit || loading) return;
     setLoading(true);
     try {
-      const res = await axiosConfig.put(
+      await axiosConfig.put(
         "/users/change-password",
-        {
-          currentPassword,
-          newPassword,
-        },
-        {
-          headers: { Authorization: `Bearer ${loggedInUser.token}` },
-        }
+        { currentPassword, newPassword },
+        { headers: { Authorization: `Bearer ${loggedInUser.token}` } }
       );
-      setMessage({ title: res.data.title, data: res.data.data });
-      setSuccess(true);
-    } catch (e) {
-      setMessage({
-        title: e.response.data.title,
-        data: e.response.data.data,
-      });
-      setError(true);
-    } finally {
+      notify("success", "Password changed");
+      setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      setCurrentPassword("");
+    } catch (err) {
+      notify(
+        "error",
+        "Couldn't change your password",
+        err?.response?.data?.data || "Check your current password and try again."
+      );
+    } finally {
       setLoading(false);
     }
   };
-  return (
-    <>
-      <Snackbar
-        open={success}
-        onClose={() => setSuccess(false)}
-        anchorOrigin={{ vertical: "top", horizontal: "right" }}
-        autoHideDuration={2500}
-      >
-        <Alert variant="filled" severity="success" sx={{ width: "100%" }}>
-          <AlertTitle>{message.title}</AlertTitle>
-          {message.data}
-        </Alert>
-      </Snackbar>
 
-      <Snackbar
-        open={error}
-        onClose={() => setError(false)}
-        anchorOrigin={{ vertical: "top", horizontal: "right" }}
-        autoHideDuration={3000}
-      >
-        <Alert variant="filled" severity="error" sx={{ width: "100%" }}>
-          <AlertTitle>{message.title}</AlertTitle>
-          {message.data}
-        </Alert>
-      </Snackbar>
-      <Card
-        sx={{
-          p: 1,
-          boxShadow:
-            "0px 0px 2.9px rgba(0, 0, 0, 0.07),0px 0px 6.7px rgba(0, 0, 0, 0.052),0px 0px 12.1px rgba(0, 0, 0, 0.044),0px 0px 20.1px rgba(0, 0, 0, 0.038), 0px 0px 33.1px rgba(0, 0, 0, 0.032),0px 0px 57.8px rgba(0, 0, 0, 0.026),0px 0px 125px rgba(0, 0, 0, 0.018)",
-          backgroundColor: "background.paper",
-          borderRadius: 2,
-          mt: 5,
-          ml: 3,
-          width: "400px",
-        }}
-      >
-        <CardContent>
-          <Box sx={{ mb: 2, display: "flex", flexDirection: "column" }}>
-            <Typography
-              variant="h2"
-              sx={{
-                color: "text.primary",
-                fontSize: 20,
-                fontWeight: 700,
-                mb: 2,
-              }}
-            >
-              Change password.
-            </Typography>
-            <TextField
-              type="password"
-              name="currentPassword"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              label="Current Password"
-              sx={{ width: "100%", mb: 4, mt: 1 }}
-            />
-            <TextField
-              type="password"
-              name="newPassword"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              label="New Password"
-              sx={{ width: "100%", mb: 4 }}
-            />
-            <TextField
-              type="password"
-              name="confirmPassword"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              label="Confirm Password"
-              sx={{ width: "100%" }}
-              error={
-                confirmPassword === ""
-                  ? false
-                  : !(confirmPassword === newPassword)
-              }
-            />
-          </Box>
-        </CardContent>
-        <CardActions>
-          <LoadingButton
-            loading={loading}
-            variant="contained"
-            onClick={handlePassword}
-            disabled={
-              currentPassword === "" ||
-              newPassword === "" ||
-              confirmPassword === "" ||
-              newPassword !== confirmPassword
-            }
-            sx={{ ml: 1 }}
-          >
-            Update
-          </LoadingButton>
-        </CardActions>
-      </Card>
-    </>
+  return (
+    <Section
+      title="Password"
+      description="Choose a password you don't use on other sites."
+      onSubmit={handlePassword}
+    >
+      <TextField
+        type="password"
+        label="Current password"
+        autoComplete="current-password"
+        value={currentPassword}
+        onChange={(e) => setCurrentPassword(e.target.value)}
+      />
+      <TextField
+        type="password"
+        label="New password"
+        autoComplete="new-password"
+        value={newPassword}
+        onChange={(e) => setNewPassword(e.target.value)}
+      />
+      <TextField
+        type="password"
+        label="Confirm new password"
+        autoComplete="new-password"
+        value={confirmPassword}
+        error={mismatch}
+        helperText={mismatch ? "Passwords don't match." : " "}
+        onChange={(e) => setConfirmPassword(e.target.value)}
+      />
+      <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
+        <LoadingButton type="submit" variant="contained" loading={loading} disabled={!canSubmit}>
+          Change password
+        </LoadingButton>
+      </Box>
+    </Section>
   );
 };
 

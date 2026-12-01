@@ -19,6 +19,9 @@ function spaceReducer(state = INITIAL_STATE, action) {
       return { ...state, spaceData: action.payload };
     case "updateCurrentData":
       return { ...state, currentData: action.payload };
+    // Merge into the current file without needing a (possibly stale) copy of it.
+    case "patchCurrentData":
+      return { ...state, currentData: { ...state.currentData, ...action.payload } };
     case "removeLoadingScreen":
       return { ...state, loadingScreen: false };
     case "updateSpaceName":

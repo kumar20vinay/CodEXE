@@ -91,10 +91,9 @@ function SpaceRoom({ spaceId, identity }) {
     dispatch({ type: "updateTheme", payload: localUser?.user?.theme || theme });
     if (response === undefined) return;
 
-    const { spaceName, spaceData, activeUsers } = response.data;
+    const { spaceName, spaceData } = response.data;
     dispatch({ type: "updateSpaceName", payload: spaceName });
     dispatch({ type: "updateSpaceData", payload: spaceData });
-    dispatch({ type: "updateActiveUsers", payload: activeUsers });
     dispatch({ type: "updateCurrentData", payload: spaceData[0] });
     dispatch({ type: "updateLanguage", payload: spaceData[0].fileLang });
     setRegion(response.data.region || DEFAULT_REGION);
@@ -153,8 +152,11 @@ function LiveSpace({ spaceId, identity, region, auth, opening }) {
   const { status, session: collab } = useCollab(socket, spaceId, identity.name);
 
   useEffect(() => {
+    // Join on every (re)connect: the server only counts connected people.
+    const onConnect = () =>
+      socket.emit(ACTIONS.JOIN, { spaceId, name: identity.name, email: identity.email });
+    socket.on("connect", onConnect);
     socket.connect();
-    socket.emit(ACTIONS.JOIN, { spaceId, name: identity.name, email: identity.email });
 
     const onUsers = (activeUsers) =>
       dispatch({ type: "updateActiveUsers", payload: activeUsers });
@@ -170,6 +172,7 @@ function LiveSpace({ spaceId, identity, region, auth, opening }) {
     socket.on(ACTIONS.LEFT, onLeft);
 
     return () => {
+      socket.off("connect", onConnect);
       socket.off(ACTIONS.JOINED, onUsers);
       socket.off(ACTIONS.SYNC_FILE_METADATA, onMeta);
       socket.off(ACTIONS.LEFT, onLeft);

@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: codexe-server
+    runtime: node
+    plan: free
+    rootDir: Server
+    buildCommand: npm ci
+    startCommand: node server.js
+    healthCheckPath: /
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGO_SERVER_URI
+        sync: false # entered in the Render dashboard when the Blueprint is created
+      - key: JWT_SECRET
+        generateValue: true

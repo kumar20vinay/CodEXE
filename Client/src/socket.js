@@ -1,4 +1,5 @@
 import { io } from "socket.io-client";
+import { SERVER_URL } from "./utils/serverUrl";
 
 const options = {
   reconnect_attempt: "Infinity",
@@ -7,4 +8,4 @@ const options = {
   transports: ["websocket"],
 };
 
-export const socket = io("http://192.168.56.1:5000", options);
+export const socket = io(SERVER_URL, options);

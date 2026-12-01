@@ -10,8 +10,10 @@ import BrandMark from "../components/common/BrandMark";
 import useAuth from "../hooks/useAuth";
 import useLocalStorage from "../hooks/useLocalStorage";
 import useCollab from "../hooks/useCollab";
-import { socket } from "../socket";
+import { getSocket } from "../socket";
+import { SpaceSocketContext } from "../context/SpaceSocketContext";
 import ACTIONS from "../utils/Actions";
+import { DEFAULT_REGION } from "../utils/serverUrl";
 
 // Who is joining: from the page that navigated here, or the logged-in user.
 // Someone opening a shared link without either is sent home to enter a name.
@@ -61,27 +63,94 @@ function SpaceStatus({ title, text, action }) {
   );
 }
 
+// Loads the space's details (from the nearest server), including which
+// region's server hosts its live editing.
 function SpaceRoom({ spaceId, identity }) {
   const { auth } = useAuth();
   const dispatch = useDispatch();
-  const state = useSelector((state) => state.spaceReducer);
-  const [loaded, setLoaded] = useState(false);
+  const spaceName = useSelector((s) => s.spaceReducer.spaceName);
+  const theme = useSelector((s) => s.spaceReducer.theme);
+  const [region, setRegion] = useState(null);
   const [slow, setSlow] = useState(false);
   // eslint-disable-next-line
   const [localUser, setLocalUser] = useLocalStorage("user", null);
 
   const { response, error } = useAxios({ method: "GET", url: `/spaces/${spaceId}` });
-  const collab = useCollab(spaceId, identity.name);
 
   useEffect(() => {
-    document.title = state.spaceName ? `${state.spaceName} | CodEXE` : "Opening space… | CodEXE";
-  }, [state.spaceName]);
+    document.title = spaceName ? `${spaceName} | CodEXE` : "Opening space… | CodEXE";
+  }, [spaceName]);
 
   // The free server sleeps when idle; say so if the first load is slow.
   useEffect(() => {
     const id = setTimeout(() => setSlow(true), 6000);
     return () => clearTimeout(id);
   }, []);
+
+  useEffect(() => {
+    dispatch({ type: "updateTheme", payload: localUser?.user?.theme || theme });
+    if (response === undefined) return;
+
+    const { spaceName, spaceData, activeUsers } = response.data;
+    dispatch({ type: "updateSpaceName", payload: spaceName });
+    dispatch({ type: "updateSpaceData", payload: spaceData });
+    dispatch({ type: "updateActiveUsers", payload: activeUsers });
+    dispatch({ type: "updateCurrentData", payload: spaceData[0] });
+    dispatch({ type: "updateLanguage", payload: spaceData[0].fileLang });
+    setRegion(response.data.region || DEFAULT_REGION);
+    // eslint-disable-next-line
+  }, [response]);
+
+  if (error !== undefined) {
+    return (
+      <SpaceStatus
+        title="This space couldn't be opened"
+        text={
+          error?.response
+            ? "The invite ID may be wrong, or the space was deleted."
+            : "Couldn't reach the server. Check your connection and try again."
+        }
+        action={<BackButton auth={auth} />}
+      />
+    );
+  }
+
+  const opening = (
+    <SpaceStatus
+      title="Opening space…"
+      text={slow ? "The server is waking up after being idle. This can take up to a minute." : null}
+    />
+  );
+
+  if (!region) return opening;
+  return (
+    <LiveSpace
+      spaceId={spaceId}
+      identity={identity}
+      region={region}
+      auth={auth}
+      opening={opening}
+    />
+  );
+}
+
+function BackButton({ auth }) {
+  return (
+    <Button component={RouterLink} to={auth ? "/dashboard" : "/"} variant="contained" sx={{ mt: 2 }}>
+      {auth ? "Back to your spaces" : "Back to home"}
+    </Button>
+  );
+}
+
+// Live editing over the socket of the space's own region, so everyone in the
+// space shares one document wherever they are.
+function LiveSpace({ spaceId, identity, region, auth, opening }) {
+  const dispatch = useDispatch();
+  const state = useSelector((state) => state.spaceReducer);
+  const socket = getSocket(region);
+  // Declared before the socket effect: its cleanup then runs while the socket
+  // is still connected, and it re-joins on every (re)connect.
+  const { status, session: collab } = useCollab(socket, spaceId, identity.name);
 
   useEffect(() => {
     socket.connect();
@@ -107,31 +176,15 @@ function SpaceRoom({ spaceId, identity }) {
       socket.disconnect();
     };
     // eslint-disable-next-line
-  }, [spaceId]);
+  }, [socket, spaceId]);
 
+  // The live text may be newer than MongoDB's; mirror it into what Save sends.
   useEffect(() => {
-    dispatch({
-      type: "updateTheme",
-      payload: localUser?.user?.theme || state.theme,
-    });
-    if (response === undefined) return;
-
-    const { spaceName, spaceData, activeUsers } = response.data;
-    dispatch({ type: "updateSpaceName", payload: spaceName });
-    dispatch({ type: "updateSpaceData", payload: spaceData });
-    dispatch({ type: "updateActiveUsers", payload: activeUsers });
-    dispatch({ type: "updateCurrentData", payload: spaceData[0] });
-    dispatch({ type: "updateLanguage", payload: spaceData[0].fileLang });
-    setLoaded(true);
-    // eslint-disable-next-line
-  }, [response]);
-
-  useEffect(() => {
-    if (loaded && collab) {
+    if (collab) {
       dispatch({ type: "patchCurrentData", payload: { fileData: collab.ytext.toString() } });
     }
     // eslint-disable-next-line
-  }, [loaded, collab]);
+  }, [collab]);
 
   useEffect(() => {
     if (state.currentData) {
@@ -144,43 +197,25 @@ function SpaceRoom({ spaceId, identity }) {
     // eslint-disable-next-line
   }, [state.currentData]);
 
-  if (error !== undefined) {
+  if (status === "wrongRegion") {
     return (
       <SpaceStatus
-        title="This space couldn't be opened"
-        text={
-          error?.response
-            ? "The invite ID may be wrong, or the space was deleted."
-            : "Couldn't reach the server. Check your connection and try again."
-        }
-        action={
-          <Button
-            component={RouterLink}
-            to={auth ? "/dashboard" : "/"}
-            variant="contained"
-            sx={{ mt: 2 }}
-          >
-            {auth ? "Back to your spaces" : "Back to home"}
-          </Button>
-        }
+        title="This space couldn't connect"
+        text="Its server didn't accept the connection. Refresh the page to load the latest version of CodEXE."
+        action={<BackButton auth={auth} />}
       />
     );
   }
 
-  if (!loaded || !collab) {
-    return (
-      <SpaceStatus
-        title="Opening space…"
-        text={slow ? "The server is waking up after being idle. This can take up to a minute." : null}
-      />
-    );
-  }
+  if (!collab) return opening;
 
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", height: "100dvh" }}>
-      <SpaceHeader loggedInUser={auth} spaceId={spaceId} identity={identity} />
-      <CodeArea spaceId={spaceId} collab={collab} />
-    </Box>
+    <SpaceSocketContext.Provider value={socket}>
+      <Box sx={{ display: "flex", flexDirection: "column", height: "100dvh" }}>
+        <SpaceHeader loggedInUser={auth} spaceId={spaceId} identity={identity} />
+        <CodeArea spaceId={spaceId} collab={collab} />
+      </Box>
+    </SpaceSocketContext.Provider>
   );
 }
 

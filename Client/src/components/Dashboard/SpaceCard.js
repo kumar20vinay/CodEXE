@@ -8,6 +8,8 @@ import { copySpaceId } from "../../utils/copySpaceId";
 import axiosConfig from "../../utils/axiosConfig";
 import { fonts } from "../../theme";
 
+const REGION_NAMES = { eu: "Europe", us: "US" };
+
 const dateFormat = new Intl.DateTimeFormat(undefined, {
   day: "numeric",
   month: "short",
@@ -118,6 +120,9 @@ export default function SpaceCard({ item, loggedInUser, dispatch, notify }) {
           </Typography>
           <Typography variant="body2" sx={{ color: "text.secondary", mt: 0.25, display: "flex", gap: 1.5, flexWrap: "wrap" }}>
             <span>Created {dateFormat.format(new Date(item.createdAt))}</span>
+            <span title="Where this space's live editing is hosted">
+              {REGION_NAMES[item.region] || REGION_NAMES.eu}
+            </span>
             <Box
               component="span"
               sx={{ fontFamily: fonts.code, fontSize: "0.8rem", opacity: 0.85 }}

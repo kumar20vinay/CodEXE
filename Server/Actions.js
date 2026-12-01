@@ -13,6 +13,7 @@ const ACTIONS = {
   COLLAB_UPDATE: "collab:update",
   COLLAB_AWARENESS: "collab:awareness",
   COLLAB_AWARENESS_QUERY: "collab:awareness-query",
+  COLLAB_ERROR: "collab:error",
 };
 
 module.exports = ACTIONS;

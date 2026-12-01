@@ -11,15 +11,26 @@ const Space = require("./models/spaceSchema");
 // Each in-memory document has an epoch. A client reconnecting to the same
 // epoch merges with it (keeping edits made while offline); a client that sees
 // a new epoch replaces its copy, so text is never duplicated.
+//
+// With more than one server, each space belongs to one region and only that
+// region's server hosts its live document; set REGION ("eu" or "us") on each
+// server. Joining a space from the wrong server is refused, so a space can
+// never be split into two copies that overwrite each other on Save.
 
 const IDLE_MS = 10 * 60 * 1000;
+const SERVER_REGION = process.env.REGION; // unset: single-server setup, no check
 const docs = new Map(); // spaceId -> Promise<{ doc, epoch, lastActive }>
 
 function loadDoc(spaceId) {
     if (!docs.has(spaceId)) {
         const entry = (async () => {
-            const space = await Space.findOne({ spaceId }).select("spaceData");
+            const space = await Space.findOne({ spaceId }).select("spaceData region");
             if (!space) throw new Error("No space found with this spaceId!");
+            if (SERVER_REGION && space.region !== SERVER_REGION) {
+                const err = new Error(`Space is hosted in region "${space.region}"`);
+                err.region = space.region;
+                throw err;
+            }
             const doc = new Y.Doc();
             const text = space.spaceData?.[0]?.fileData || "";
             if (text) doc.getText("code").insert(0, text);
@@ -59,7 +70,11 @@ function attachCollab(io) {
                 // Ask everyone already here to share their cursor with the newcomer.
                 socket.broadcast.to(spaceId).emit(ACTIONS.COLLAB_AWARENESS_QUERY);
             } catch (e) {
-                console.log(e);
+                if (e.region) {
+                    socket.emit(ACTIONS.COLLAB_ERROR, { region: e.region });
+                } else {
+                    console.log(e);
+                }
             }
         });
 

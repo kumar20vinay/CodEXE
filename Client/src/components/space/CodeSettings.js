@@ -3,7 +3,7 @@ import { Box, IconButton, ListSubheader, MenuItem, Select, Tooltip, Typography }
 import RemoveIcon from "@mui/icons-material/Remove";
 import AddIcon from "@mui/icons-material/Add";
 import { useDispatch, useSelector } from "react-redux";
-import { socket } from "../../socket";
+import { useSpaceSocket } from "../../context/SpaceSocketContext";
 import ACTIONS from "../../utils/Actions";
 import useAuth from "../../hooks/useAuth";
 import { LANGUAGES, EDITOR_THEMES } from "../../utils/editorOptions";
@@ -25,6 +25,7 @@ const compactSelect = {
 export default function CodeSettings({ spaceId }) {
   const { auth } = useAuth();
   const dispatch = useDispatch();
+  const socket = useSpaceSocket();
   const state = useSelector((state) => state.spaceReducer);
   const [line, col] = String(state.cursorPosition).split(":");
 

@@ -17,7 +17,8 @@ const auth = async (req, res, next) => {
             throw new Error("No Authorization provided")
         }
     }catch (e) {
-        res.status(400).send({'error': e.message})
+        // 401 tells the client its login is missing, invalid or expired.
+        res.status(401).send({'error': e.message})
     }
 
 }

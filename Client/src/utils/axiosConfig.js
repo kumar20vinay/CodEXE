@@ -10,6 +10,18 @@ const instance = axios.create({
 // Where you would set stuff like your 'Authorization' header, etc ...
 instance.defaults.headers.common["Authorization"] = "AUTH TOKEN FROM INSTANCE";
 
-// Also add/ configure interceptors && all the other cool stuff
+// A 401 means the saved login is no longer valid (expired, or the server's
+// signing secret changed). Clear it and send the person to log in again.
+instance.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const savedUser = JSON.parse(localStorage.getItem("user") || "null");
+    if (error?.response?.status === 401 && savedUser) {
+      localStorage.setItem("user", "null");
+      window.location.assign("/login");
+    }
+    return Promise.reject(error);
+  }
+);
 
 export default instance;

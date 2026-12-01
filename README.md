@@ -1,86 +1,113 @@
 # CodEXE
 
-### Introduction
-Itroducing our advanced online code collaboration platform **CodEXE**. Designed for multiple users, it facilitates seamless real-time collaboration with live code editing. With an intuitive interface and robust backend, it ensures a smooth, efficient coding experience, perfect for boosting team productivity on projects.
+**Live app:** https://cod-exe-client.vercel.app  
+**API server:** https://codexe-server.onrender.com
 
+### Introduction
+Introducing **CodEXE**, an online code collaboration platform. Multiple users can work in the same space and see each other's edits live. With an intuitive interface and a robust backend, it makes coding together smooth and efficient.
 
 ### Features
-1. **JWT Authentication :**
-  JSON Web Tokens (JWTs) are a secure way to transmit information between parties. JWTs can be used for authorization and securely exchanging data.
+1. **JWT Authentication:**
+   Users sign in with JSON Web Tokens (JWTs), a secure way to authorize requests and exchange data.
 
-2. **Real-time Updates :**
-The system provides real-time updates on the code editor making it smooth for everyone else to be sync woth the code
+2. **Real-time Updates:**
+   Code edits sync live to everyone in the same space.
 
-3. **Responsive Web Design :**
-The application adapts to different screen sizes and devices, ensuring a consistent user experience.
-It supports both light and dark themes for user preference.
+3. **Responsive Web Design:**
+   The app adapts to different screen sizes and devices, and supports light and dark themes.
 
-4. **Private Space :**
-Enery user gets their own dashboard for monitoring their sessions and which they have joined.
+4. **Private Space:**
+   Every user gets their own dashboard showing the spaces they created and the ones they have joined.
 
-5. **Registration Not Compulsory :**
-User need not register eveytime. If user has the invitaion Id, he/she can enter the session freely.
+5. **Registration Not Compulsory:**
+   Anyone with an invitation ID can join a space without registering.
 
 ### Future Development
-1. **Compiler Integration**
-Integrating the code area with the Compiler for remote excution at our app for better collaboration.
+1. **Compiler Integration:**
+   Run code remotely from the editor for better collaboration.
 
-2. **Chat and Voice Call Integration**
-It not always feels real without talking, so for that Integration with a chat sidebar and voice call feature.
+2. **Chat and Voice Call Integration:**
+   A chat sidebar and voice calls, so collaborators can talk while they code.
 
-3. **Local File Download**
-User can Download the code file without having to copy or paste the code eveytime.
+3. **Local File Download:**
+   Download the code file without copying and pasting it.
 
 ### Technologies
-- Database - MongoDB
-- Backend - Express.js & Node.js
-- Frontend - React.js with MaterialUI
-- Real-time messages - Socket.io
-- Code Editor - CodeMirror
+- Database: MongoDB (Atlas)
+- Backend: Express.js & Node.js
+- Frontend: React.js with Material UI
+- Real-time messages: Socket.io
+- Code Editor: CodeMirror
+- Hosting: Vercel (client), Render (server)
 
-### How to use
+### Project Structure
+```
+CodEXE/
+├── Client/        React app (Create React App)
+├── Server/        Express + Socket.io API
+└── render.yaml    Render deployment config for the server
+```
+
+### Run Locally
+You need Node.js 18+ and a MongoDB connection string (e.g. a free [MongoDB Atlas](https://www.mongodb.com/atlas) cluster).
+
 1. Clone the repo
     ```
-    git clone <The Repo Link>
-    ```
-2. go in folder
-    ```
+    git clone https://github.com/kumar20vinay/CodEXE.git
     cd CodEXE
-
-    ```
-3. Divide the console in two parts
-
-4. Enter the server Directory
-    ```
-    cd server
-    npm i
     ```
 
-4. create .env file
-   - Create Variables
-   ```
-    MONGO_SERVER_URI = YOUR MONGO CLUSTER URI    
-    PORT = YOUR SERVER PORT
-    JWT_SECRET = RANDOM STRING 
-   ```
-5. Run the server   
+2. Set up the server (in one terminal)
     ```
+    cd Server
+    npm install
+    ```
+    Create `Server/.env`:
+    ```
+    MONGO_SERVER_URI=mongodb+srv://<user>:<password>@<cluster>.mongodb.net/<dbname>
+    JWT_SECRET=<any long random string, e.g. from: openssl rand -hex 64>
+    CLIENT_URL=http://localhost:3000
+    PORT=5000
+    ```
+    Start it:
+    ```
+    npm run server:dev
+    ```
+    You should see `Server listening on port 5000` and `MongoDB Connected`.
+
+3. Set up the client (in a second terminal)
+    ```
+    cd Client
+    npm install
     npm start
     ```
-    If you see "App is listening to port `YOUR_PORT` DB connection Success", you can run the client side.
-    
-6. go to client Directory
+    The app opens at http://localhost:3000 and talks to the server at `http://localhost:5000` by default. To use a different server, create `Client/.env` with:
     ```
-    cd client 
-    npm i
+    REACT_APP_SERVER_URL=http://localhost:5000
     ```
-7. file changes
-```
-1. goto /config/axiosConfig - change the URL
-2. goto socket.js - change the URL
-``` 
-8. run the client
-    ```
-    npm start    
-    ```
+
+### Environment Variables
+
+| Where | Variable | Purpose |
+|---|---|---|
+| Server | `MONGO_SERVER_URI` | MongoDB connection string |
+| Server | `JWT_SECRET` | Secret used to sign login tokens |
+| Server | `CLIENT_URL` | Client origin allowed by CORS and Socket.io (default: `https://cod-exe-client.vercel.app`) |
+| Server | `PORT` | Server port (default: `5000`; set automatically on Render) |
+| Client | `REACT_APP_SERVER_URL` | Server URL for API and Socket.io (default: `http://localhost:5000`) |
+
+Never commit `.env` files; they are in `.gitignore`.
+
+### Deployment
+**Server → Render.** The server needs a long-running process for WebSockets, so it runs on Render, not Vercel.
+- In Render, choose **New → Blueprint**, select this repo and the `main` branch. `render.yaml` configures the service (root `Server`, build `npm ci`, start `node server.js`).
+- Enter `MONGO_SERVER_URI` when prompted. `JWT_SECRET` is generated automatically.
+- In MongoDB Atlas → **Network Access**, allow `0.0.0.0/0` (Render has no fixed IPs).
+- The free plan sleeps after ~15 minutes of inactivity, so the first request afterwards takes 30–60 seconds.
+
+**Client → Vercel.**
+- Root Directory: `Client` (Create React App preset).
+- Environment variable: `REACT_APP_SERVER_URL=https://codexe-server.onrender.com`. It is baked in at build time, so redeploy after changing it.
+- Vercel builds with `CI=true`, so ESLint warnings (e.g. unused imports) fail the build. Run `CI=true npm run build` locally to check before pushing.
+
 Thank You!

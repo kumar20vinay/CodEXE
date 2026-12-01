@@ -13,18 +13,25 @@ const Space = require("./models/spaceSchema");
 connectDB();
 
 const port = process.env.PORT || 5000;
-const front_url = process.env.CLIENT_URL || "https://cod-exe-client.vercel.app";
+// Browser origins allowed to call the API and open sockets: the production
+// client (or a comma-separated CLIENT_URL list) plus this project's Vercel
+// preview deployments, e.g. cod-exe-client-git-<branch>-<team>.vercel.app.
+const clientOrigins = (process.env.CLIENT_URL || "https://cod-exe-client.vercel.app")
+    .split(",")
+    .map((origin) => origin.trim());
+const previewOrigin = /^https:\/\/cod-exe-client-[a-z0-9-]+-vinay-kumars-projects-f08428fa\.vercel\.app$/;
+const allowOrigin = (origin, callback) =>
+    callback(null, !origin || clientOrigins.includes(origin) || previewOrigin.test(origin));
 const app = express();
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 app.use(cors(
     {
-        origin: front_url,
+        origin: allowOrigin,
         methods: ["GET", "POST", "PUT", "DELETE"],
         credentials: true
     }
 ));
-app.options(front_url, cors());
 app.get("/", (req, res) => res.json({ status: "ok" }));
 app.use("/spaces", require("./routes/spaceRoutes"));
 app.use("/users", require("./routes/userRoutes"));
@@ -33,7 +40,7 @@ app.use(errorHandler);
 const server = http.createServer(app);
 const io = socketio(server, {
     cors: {
-        origin: front_url,
+        origin: allowOrigin,
     },
 });
 // const Date = moment().format();

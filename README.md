@@ -92,7 +92,7 @@ You need Node.js 18+ and a MongoDB connection string (e.g. a free [MongoDB Atlas
 |---|---|---|
 | Server | `MONGO_SERVER_URI` | MongoDB connection string |
 | Server | `JWT_SECRET` | Secret used to sign login tokens |
-| Server | `CLIENT_URL` | Client origin allowed by CORS and Socket.io (default: `https://cod-exe-client.vercel.app`) |
+| Server | `CLIENT_URL` | Client origin(s) allowed by CORS and Socket.io, comma-separated (default: `https://cod-exe-client.vercel.app`). Vercel preview deployments of `cod-exe-client` are always allowed. |
 | Server | `PORT` | Server port (default: `5000`; set automatically on Render) |
 | Client | `REACT_APP_SERVER_URL` | Server URL for API and Socket.io (default: `http://localhost:5000`) |
 

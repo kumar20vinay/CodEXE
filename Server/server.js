@@ -47,34 +47,52 @@ const io = socketio(server, {
 // const Date = moment().format();
 attachCollab(io);
 
+// Who is in a space is worked out from the sockets connected to it right now,
+// not stored, so a refresh or a closed tab can never leave a stale entry.
+// One person with several tabs open counts once. All of a space's sockets are
+// on its region's server, so this server sees everyone in the space.
+async function usersIn(spaceId) {
+    const sockets = await io.in(spaceId).fetchSockets();
+    const users = new Map();
+    for (const s of sockets) {
+        const user = s.data.user;
+        if (user) users.set(user.email || user.name, user);
+    }
+    return [...users.values()];
+}
+
 io.on("connection", (socket) => {
     console.log(`${socket.id} connected`);
 
-    // User joins to space
+    // User joins to space (sent again after every reconnect)
     socket.on(ACTIONS.JOIN, async({ spaceId, email, name }) => {
         try {
+            socket.data.user = { name, email };
+            socket.data.spaceId = spaceId;
             socket.join(spaceId);
-            const res = await Space.findOneAndUpdate({ spaceId }, { $push: { activeUsers: { name, email } } }, { new: true });
-
-            io.to(spaceId).emit(ACTIONS.JOINED, res.activeUsers);
+            io.to(spaceId).emit(ACTIONS.JOINED, await usersIn(spaceId));
         } catch (e) {
             console.log(e);
         }
     });
 
-    //Users leaves space
-    socket.on(ACTIONS.LEAVE, async({ spaceId, name, email }) => {
+    const leave = async () => {
+        const { spaceId, user } = socket.data;
+        if (!spaceId) return;
+        socket.data.spaceId = undefined;
+        socket.leave(spaceId);
         try {
-            const res = await Space.findOneAndUpdate({ spaceId }, { $pull: { activeUsers: { name, email } } }, { new: true });
-
             socket.broadcast
                 .to(spaceId)
-                .emit(ACTIONS.LEFT, { activeUsers: res.activeUsers, name });
-            socket.leave(spaceId);
+                .emit(ACTIONS.LEFT, { activeUsers: await usersIn(spaceId), name: user.name });
         } catch (e) {
             console.log(e);
         }
-    });
+    };
+
+    // User leaves with the Leave button, or by refreshing / closing the tab
+    socket.on(ACTIONS.LEAVE, leave);
+    socket.on("disconnect", leave);
 
     socket.on(
         ACTIONS.FILE_METADATA_CHANGE,

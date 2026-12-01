@@ -16,6 +16,13 @@ const spaceSchema = mongoose.Schema(
       type: String,
       required: true,
     },
+    // Which server hosts live editing for this space. Everyone in a space
+    // must use the same server, so this is fixed when the space is created.
+    region: {
+      type: String,
+      enum: ["eu", "us"],
+      default: "eu",
+    },
     activeUsers: [
       {
         name: String,
@@ -41,6 +48,7 @@ spaceSchema.methods.publicSpaceData = function () {
   return {
     spaceId: space.spaceId,
     spaceName: space.spaceName,
+    region: space.region,
     spaceData: space.spaceData,
     createdAt: space.createdAt,
   };

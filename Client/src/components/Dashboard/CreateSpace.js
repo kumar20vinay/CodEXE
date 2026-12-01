@@ -16,6 +16,7 @@ import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import { v4 as uuidv4 } from "uuid";
 import axiosConfig from "../../utils/axiosConfig";
 import { copySpaceId } from "../../utils/copySpaceId";
+import { nearestRegion } from "../../utils/serverUrl";
 import { serverErrorText } from "../common/Toast";
 import { fonts } from "../../theme";
 
@@ -40,9 +41,12 @@ export default function CreateSpace({ open, loggedInUser, dispatch, notify }) {
     if (!name || loading) return;
     setLoading(true);
     try {
+      // The space lives on the creator's nearest server; everyone who opens it
+      // later connects there, so they share one live document.
+      const region = await nearestRegion();
       const res = await axiosConfig.post(
         "/spaces",
-        { spaceId, spaceName: name },
+        { spaceId, spaceName: name, region },
         { headers: { Authorization: `Bearer ${loggedInUser.token}` } }
       );
       dispatch({ type: "setSpaces", payload: res.data });

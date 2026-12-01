@@ -9,7 +9,7 @@ const User = require("../models/userSchema");
 const getSpaces = async (req, res) => {
   //Find returns a cursor(empty array or always truthy)
   const spaces = await Space.find({ owner: req.user._id }).select(
-    "spaceId spaceName createdAt"
+    "spaceId spaceName region createdAt"
   );
   res.status(200).send(spaces);
 };
@@ -36,6 +36,7 @@ const createSpaces = async (req, res) => {
     const space = new Space({
       spaceId: req.body.spaceId,
       spaceName: req.body.spaceName,
+      region: req.body.region === "us" ? "us" : "eu",
       owner: req.user._id,
       spaceData,
     });
@@ -43,7 +44,7 @@ const createSpaces = async (req, res) => {
     await space.save();
 
     const spaces = await Space.find({ owner: req.user._id }).select(
-      "spaceId spaceName createdAt"
+      "spaceId spaceName region createdAt"
     );
 
     res.status(200).send(spaces);
@@ -87,7 +88,7 @@ const updateSpaces = async (req, res) => {
       const owner = space.owner;
 
       const spaces = await Space.find({ owner: owner }).select(
-        "spaceId spaceName createdAt"
+        "spaceId spaceName region createdAt"
       );
 
       res.status(201).send(spaces);
@@ -123,7 +124,7 @@ const deleteSpaces = async (req, res) => {
     await space.remove();
 
     const spaces = await Space.find({ owner: req.user._id }).select(
-      "spaceId spaceName createdAt"
+      "spaceId spaceName region createdAt"
     );
     console.log(spaces);
     res.status(201).send(spaces);

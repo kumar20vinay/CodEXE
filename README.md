@@ -1,7 +1,7 @@
 # CodEXE
 
 **Live app:** https://cod-exe-client.vercel.app  
-**API server:** https://codexe-server.onrender.com
+**API servers:** https://codexe-server-eu.onrender.com (Frankfurt), https://codexe-server.onrender.com (Oregon)
 
 ### Introduction
 Introducing **CodEXE**, an online code collaboration platform. Multiple users can work in the same space and see each other's edits live. With an intuitive interface and a robust backend, it makes coding together smooth and efficient.
@@ -93,8 +93,10 @@ You need Node.js 18+ and a MongoDB connection string (e.g. a free [MongoDB Atlas
 | Server | `MONGO_SERVER_URI` | MongoDB connection string |
 | Server | `JWT_SECRET` | Secret used to sign login tokens |
 | Server | `CLIENT_URL` | Client origin(s) allowed by CORS and Socket.io, comma-separated (default: `https://cod-exe-client.vercel.app`). Vercel preview deployments of `cod-exe-client` are always allowed. |
+| Server | `REGION` | `eu` or `us`: which spaces this server hosts live editing for. Leave unset with a single server. |
 | Server | `PORT` | Server port (default: `5000`; set automatically on Render) |
-| Client | `REACT_APP_SERVER_URL` | Server URL for API and Socket.io (default: `http://localhost:5000`) |
+| Client | `REACT_APP_SERVER_URL_EU`, `REACT_APP_SERVER_URL_US` | Server URL for each region. Unset regions fall back to `REACT_APP_SERVER_URL`. |
+| Client | `REACT_APP_SERVER_URL` | Single-server URL (default: `http://localhost:5000`) |
 
 Never commit `.env` files; they are in `.gitignore`.
 
@@ -105,9 +107,11 @@ Never commit `.env` files; they are in `.gitignore`.
 - In MongoDB Atlas → **Network Access**, allow `0.0.0.0/0` (Render has no fixed IPs).
 - The free plan sleeps after ~15 minutes of inactivity, so the first request afterwards takes 30–60 seconds.
 
+**Two regions.** Each space is hosted in one region (`eu` or `us`), chosen when it is created: the region whose server answers the creator first. Everyone who opens a space connects to its region's server for live editing, so collaborators always share one document. Other API calls go to the nearest server. Both servers must use the same `MONGO_SERVER_URI` and `JWT_SECRET`, and each sets its own `REGION`. Spaces created before regions existed are `eu`.
+
 **Client → Vercel.**
 - Root Directory: `Client` (Create React App preset).
-- Environment variable: `REACT_APP_SERVER_URL=https://codexe-server.onrender.com`. It is baked in at build time, so redeploy after changing it.
+- Environment variables: `REACT_APP_SERVER_URL_EU=https://codexe-server-eu.onrender.com` and `REACT_APP_SERVER_URL_US=https://codexe-server.onrender.com`. They are baked in at build time, so redeploy after changing them.
 - Vercel builds with `CI=true`, so ESLint warnings (e.g. unused imports) fail the build. Run `CI=true npm run build` locally to check before pushing.
 
 Thank You!

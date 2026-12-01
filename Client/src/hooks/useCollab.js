@@ -6,17 +6,18 @@ import {
   encodeAwarenessUpdate,
   removeAwarenessStates,
 } from "y-protocols/awareness";
-import { socket } from "../socket";
 import ACTIONS from "../utils/Actions";
 import { userColor } from "../utils/userColor";
 
 const REMOTE = "remote";
 
 // Shared Yjs document for one space, synced through the server.
-// Returns null until the server has sent the document, then
-// { doc, ytext, awareness, epoch }. Only changes travel over the socket.
-export default function useCollab(spaceId, name) {
+// Returns { status: "loading" | "ready" | "wrongRegion", session }; session is
+// { doc, ytext, awareness, epoch } once the server has sent the document.
+// Only changes travel over the socket.
+export default function useCollab(socket, spaceId, name) {
   const [session, setSession] = useState(null);
+  const [wrongRegion, setWrongRegion] = useState(false);
   const sessionRef = useRef(null);
 
   useEffect(() => {
@@ -80,6 +81,9 @@ export default function useCollab(spaceId, name) {
       if (current) applyAwarenessUpdate(current.awareness, new Uint8Array(update), REMOTE);
     };
 
+    // This server doesn't host the space (stale app version or config).
+    const onError = () => setWrongRegion(true);
+
     const onAwarenessQuery = () => {
       const current = sessionRef.current;
       if (!current) return;
@@ -93,6 +97,7 @@ export default function useCollab(spaceId, name) {
     socket.on(ACTIONS.COLLAB_UPDATE, onUpdate);
     socket.on(ACTIONS.COLLAB_AWARENESS, onAwareness);
     socket.on(ACTIONS.COLLAB_AWARENESS_QUERY, onAwarenessQuery);
+    socket.on(ACTIONS.COLLAB_ERROR, onError);
     // Re-join on every (re)connect: a new socket is not in the room yet.
     socket.on("connect", join);
     if (socket.connected) join();
@@ -102,11 +107,12 @@ export default function useCollab(spaceId, name) {
       socket.off(ACTIONS.COLLAB_UPDATE, onUpdate);
       socket.off(ACTIONS.COLLAB_AWARENESS, onAwareness);
       socket.off(ACTIONS.COLLAB_AWARENESS_QUERY, onAwarenessQuery);
+      socket.off(ACTIONS.COLLAB_ERROR, onError);
       socket.off("connect", join);
       stop();
       setSession(null);
     };
-  }, [spaceId, name]);
+  }, [socket, spaceId, name]);
 
-  return session;
+  return { status: wrongRegion ? "wrongRegion" : session ? "ready" : "loading", session };
 }

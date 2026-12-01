@@ -7,7 +7,7 @@ import { Link as RouterLink, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import axiosConfig from "../../utils/axiosConfig";
 import { copySpaceId } from "../../utils/copySpaceId";
-import { socket } from "../../socket";
+import { useSpaceSocket } from "../../context/SpaceSocketContext";
 import ACTIONS from "../../utils/Actions";
 import ActiveUsers from "./ActiveUsers";
 import BrandMark from "../common/BrandMark";
@@ -16,6 +16,7 @@ import Toast from "../common/Toast";
 
 function FileName({ canEdit, spaceId }) {
   const dispatch = useDispatch();
+  const socket = useSpaceSocket();
   const currentData = useSelector((s) => s.spaceReducer.currentData);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -76,6 +77,7 @@ function SpaceHeader({ loggedInUser, spaceId, identity }) {
   const navigate = useNavigate();
   const state = useSelector((state) => state.spaceReducer);
   const dispatch = useDispatch();
+  const socket = useSpaceSocket();
   const [toast, setToast] = useState(null);
   const [saving, setSaving] = useState(false);
 

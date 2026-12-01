@@ -10,6 +10,7 @@ const http = require("http");
 const errorHandler = require("./middleware/errorMiddleware");
 const connectDB = require("./config/db");
 const Space = require("./models/spaceSchema");
+const { attachCollab } = require("./collab");
 connectDB();
 
 const port = process.env.PORT || 5000;
@@ -44,6 +45,7 @@ const io = socketio(server, {
     },
 });
 // const Date = moment().format();
+attachCollab(io);
 
 io.on("connection", (socket) => {
     console.log(`${socket.id} connected`);
@@ -72,11 +74,6 @@ io.on("connection", (socket) => {
         } catch (e) {
             console.log(e);
         }
-    });
-
-    // CODE change
-    socket.on(ACTIONS.CODE_CHANGE, ({ spaceId, change }) => {
-        socket.broadcast.to(spaceId).emit(ACTIONS.SYNC_CODE, { change });
     });
 
     socket.on(

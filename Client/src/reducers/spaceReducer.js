@@ -39,6 +39,8 @@ function spaceReducer(state = INITIAL_STATE, action) {
     case "updateTheme":
       return { ...state, theme: action.payload };
     case "updateCursorPosition":
+      // Fired on every editor update; skip re-renders when nothing moved.
+      if (state.cursorPosition === action.payload) return state;
       return { ...state, cursorPosition: action.payload };
     case "updateFontSize":
       return { ...state, fontSize: action.payload };

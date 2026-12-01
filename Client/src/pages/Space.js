@@ -9,6 +9,7 @@ import CodeArea from "../components/space/CodeArea";
 import BrandMark from "../components/common/BrandMark";
 import useAuth from "../hooks/useAuth";
 import useLocalStorage from "../hooks/useLocalStorage";
+import useCollab from "../hooks/useCollab";
 import { socket } from "../socket";
 import ACTIONS from "../utils/Actions";
 
@@ -70,6 +71,7 @@ function SpaceRoom({ spaceId, identity }) {
   const [localUser, setLocalUser] = useLocalStorage("user", null);
 
   const { response, error } = useAxios({ method: "GET", url: `/spaces/${spaceId}` });
+  const collab = useCollab(spaceId, identity.name);
 
   useEffect(() => {
     document.title = state.spaceName ? `${state.spaceName} | CodEXE` : "Opening space… | CodEXE";
@@ -87,9 +89,6 @@ function SpaceRoom({ spaceId, identity }) {
 
     const onUsers = (activeUsers) =>
       dispatch({ type: "updateActiveUsers", payload: activeUsers });
-    const onCode = ({ change }) => {
-      if (change) dispatch({ type: "patchCurrentData", payload: { fileData: change } });
-    };
     const onMeta = ({ fileLang, fileName }) => {
       dispatch({ type: "patchCurrentData", payload: { fileLang, fileName } });
       dispatch({ type: "updateLanguage", payload: fileLang });
@@ -98,13 +97,11 @@ function SpaceRoom({ spaceId, identity }) {
       dispatch({ type: "updateActiveUsers", payload: activeUsers });
 
     socket.on(ACTIONS.JOINED, onUsers);
-    socket.on(ACTIONS.SYNC_CODE, onCode);
     socket.on(ACTIONS.SYNC_FILE_METADATA, onMeta);
     socket.on(ACTIONS.LEFT, onLeft);
 
     return () => {
       socket.off(ACTIONS.JOINED, onUsers);
-      socket.off(ACTIONS.SYNC_CODE, onCode);
       socket.off(ACTIONS.SYNC_FILE_METADATA, onMeta);
       socket.off(ACTIONS.LEFT, onLeft);
       socket.disconnect();
@@ -128,6 +125,13 @@ function SpaceRoom({ spaceId, identity }) {
     setLoaded(true);
     // eslint-disable-next-line
   }, [response]);
+
+  useEffect(() => {
+    if (loaded && collab) {
+      dispatch({ type: "patchCurrentData", payload: { fileData: collab.ytext.toString() } });
+    }
+    // eslint-disable-next-line
+  }, [loaded, collab]);
 
   useEffect(() => {
     if (state.currentData) {
@@ -163,7 +167,7 @@ function SpaceRoom({ spaceId, identity }) {
     );
   }
 
-  if (!loaded) {
+  if (!loaded || !collab) {
     return (
       <SpaceStatus
         title="Opening space…"
@@ -175,7 +179,7 @@ function SpaceRoom({ spaceId, identity }) {
   return (
     <Box sx={{ display: "flex", flexDirection: "column", height: "100dvh" }}>
       <SpaceHeader loggedInUser={auth} spaceId={spaceId} identity={identity} />
-      <CodeArea spaceId={spaceId} />
+      <CodeArea spaceId={spaceId} collab={collab} />
     </Box>
   );
 }

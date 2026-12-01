@@ -1,258 +1,134 @@
-import {
-  Box,
-  Typography,
-  FormControl,
-  Select,
-  MenuItem,
-  ListSubheader,
-  Slider,
-  Divider,
-  IconButton,
-  TextField,
-} from "@mui/material";
-import React, { useState, useEffect } from "react";
-import TextIncreaseIcon from "@mui/icons-material/TextIncrease";
-import TextDecreaseIcon from "@mui/icons-material/TextDecrease";
-import NavigateNextIcon from "@mui/icons-material/NavigateNext";
-import EditIcon from "@mui/icons-material/Edit";
-import CheckIcon from "@mui/icons-material/Check";
-import CloseIcon from "@mui/icons-material/Close";
+import React from "react";
+import { Box, IconButton, ListSubheader, MenuItem, Select, Tooltip, Typography } from "@mui/material";
+import RemoveIcon from "@mui/icons-material/Remove";
+import AddIcon from "@mui/icons-material/Add";
 import { useDispatch, useSelector } from "react-redux";
-import { useLocation } from "react-router-dom";
 import { socket } from "../../socket";
 import ACTIONS from "../../utils/Actions";
 import useAuth from "../../hooks/useAuth";
+import { LANGUAGES, EDITOR_THEMES } from "../../utils/editorOptions";
+import { fonts } from "../../theme";
 
-export default function CodeSettings() {
+const MIN_FONT = 12;
+const MAX_FONT = 22;
+
+const compactSelect = {
+  fontSize: "0.85rem",
+  color: "text.secondary",
+  "& .MuiSelect-select": { py: 0.5, pl: 1, pr: "28px !important" },
+  "& .MuiOutlinedInput-notchedOutline": { border: "none" },
+  backgroundColor: "transparent !important",
+  "&:hover": { color: "text.primary" },
+};
+
+// The editor's status bar: cursor position, language, font size and theme.
+export default function CodeSettings({ spaceId }) {
   const { auth } = useAuth();
-  const [edit, setEdit] = useState(false);
   const dispatch = useDispatch();
   const state = useSelector((state) => state.spaceReducer);
-  const [editName, setEditName] = useState("");
-  const [newLanguage, setNewLanguage] = useState("");
-  const location = useLocation();
+  const [line, col] = String(state.cursorPosition).split(":");
 
-  useEffect(() => {
-    if (state.currentData) setEditName(state.currentData?.fileName);
+  const changeLanguage = (fileLang) => {
+    socket.emit(ACTIONS.FILE_METADATA_CHANGE, {
+      spaceId,
+      fileLang,
+      fileName: state.currentData?.fileName,
+    });
+    dispatch({ type: "updateLanguage", payload: fileLang });
+    dispatch({ type: "patchCurrentData", payload: { fileLang } });
+  };
 
-    if (state.currentData) setNewLanguage(state.currentData?.fileLang);
-  }, [state.currentData]);
+  const setFont = (size) =>
+    dispatch({
+      type: "updateFontSize",
+      payload: Math.min(MAX_FONT, Math.max(MIN_FONT, size)),
+    });
 
   return (
     <Box
+      component="footer"
       sx={{
-        backgroundColor: "background.paper",
         display: "flex",
-        justifyContent: "space-between",
         alignItems: "center",
-        pl: 2,
-        pr: 2,
-        pt: 0.5,
-        pb: 0.5,
-        borderRadius: "0 0 8px 8px",
-        boxShadow:
-          "0px 3px 5px rgba(0, 0, 0, 0.07),0px 9px 15px rgba(0, 0, 0, 0.046),0px 18px 45px rgba(0, 0, 0, 0.035),0px 50px 100px rgba(0, 0, 0, 0.024)",
+        justifyContent: "space-between",
+        gap: 1,
+        px: { xs: 1, md: 2 },
+        minHeight: 36,
+        flexShrink: 0,
+        borderTop: 1,
+        borderColor: "divider",
+        backgroundColor: "background.paper",
+        overflowX: "auto",
       }}
     >
-      <Box
-        sx={{
-          display: "flex",
-          alignItems: "center",
-        }}
+      <Typography
+        aria-live="polite"
+        sx={{ fontFamily: fonts.code, fontSize: "0.78rem", color: "text.secondary", whiteSpace: "nowrap" }}
       >
-        <Typography
-          variant="h2"
-          sx={{ fontSize: 20, fontWeight: 700, color: "text.primary" }}
-        >
-          {state.spaceName}
-        </Typography>
-        <NavigateNextIcon fontSize="small" sx={{ color: "text.primary" }} />
-        {edit ? (
-          <TextField
-            size="small"
-            name="name"
-            sx={{ width: "100%" }}
-            value={editName}
-            onChange={(e) => setEditName(e.target.value)}
-          />
-        ) : (
-          <Typography
-            variant="h2"
-            sx={{ fontSize: 20, fontWeight: 700, color: "text.primary" }}
-          >
-            {state.currentData?.fileName}
-          </Typography>
-        )}
+        Ln {line}, Col {col}
+      </Typography>
 
-        {edit ? (
-          <Box sx={{ display: "flex" }}>
-            <IconButton
-              sx={{ ml: 2 }}
-              onClick={() => {
-                socket.emit(ACTIONS.FILE_METADATA_CHANGE, {
-                  spaceId: `${location.pathname.split("/")[2]}`,
-                  fileLang: newLanguage,
-                  fileName: editName,
-                });
-                dispatch({
-                  type: "updateCurrentData",
-                  payload: { ...state.currentData, fileName: editName },
-                });
-                setEdit(false);
-              }}
+      <Box sx={{ display: "flex", alignItems: "center", gap: { xs: 0, md: 1 } }}>
+        <Tooltip title={auth ? "File language" : "Log in to change the language"}>
+          <span>
+            <Select
+              size="small"
+              value={state.language}
+              disabled={!auth}
+              onChange={(e) => changeLanguage(e.target.value)}
+              inputProps={{ "aria-label": "File language" }}
+              sx={compactSelect}
             >
-              <CheckIcon sx={{ color: "success.main", fontSize: 20 }} />
-            </IconButton>
-            <IconButton onClick={() => setEdit(false)}>
-              <CloseIcon sx={{ color: "error.main", fontSize: 20 }} />
-            </IconButton>
-          </Box>
-        ) : (
-          auth && (
-            <IconButton sx={{ ml: 1 }} onClick={() => setEdit(true)}>
-              <EditIcon
-                sx={{ color: "text.primary", opacity: 0.7, fontSize: 15 }}
-              />
-            </IconButton>
-          )
-        )}
-      </Box>
+              {LANGUAGES.map((l) => (
+                <MenuItem key={l.value} value={l.value}>
+                  {l.label}
+                </MenuItem>
+              ))}
+            </Select>
+          </span>
+        </Tooltip>
 
-      <Box
-        sx={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-        }}
-      >
-        <Typography
-          variant="h2"
-          sx={{
-            fontSize: 15,
-            fontWeight: 500,
-            color: "text.primary",
-            mr: 2,
-            opacity: 0.7,
-          }}
+        <Box sx={{ display: "flex", alignItems: "center" }} role="group" aria-label="Font size">
+          <IconButton
+            size="small"
+            aria-label="Smaller text"
+            disabled={state.fontSize <= MIN_FONT}
+            onClick={() => setFont(state.fontSize - 1)}
+          >
+            <RemoveIcon sx={{ fontSize: 16 }} />
+          </IconButton>
+          <Typography
+            sx={{ fontFamily: fonts.code, fontSize: "0.78rem", color: "text.secondary", minWidth: 36, textAlign: "center" }}
+          >
+            {state.fontSize}px
+          </Typography>
+          <IconButton
+            size="small"
+            aria-label="Larger text"
+            disabled={state.fontSize >= MAX_FONT}
+            onClick={() => setFont(state.fontSize + 1)}
+          >
+            <AddIcon sx={{ fontSize: 16 }} />
+          </IconButton>
+        </Box>
+
+        <Select
+          size="small"
+          value={state.theme}
+          onChange={(e) => dispatch({ type: "updateTheme", payload: e.target.value })}
+          inputProps={{ "aria-label": "Editor theme" }}
+          sx={compactSelect}
         >
-          {state.cursorPosition}
-        </Typography>
-
-        <SelectLanguage
-          language={state.language}
-          dispatch={dispatch}
-          setNewLanguage={setNewLanguage}
-          editName={editName}
-          location={location}
-          auth={auth}
-        />
-        <Divider orientation="vertical" flexItem sx={{ opacity: 0.7 }} />
-        <AdjustFontSize fontSize={state.fontSize} dispatch={dispatch} />
-        <SelectTheme theme={state.theme} dispatch={dispatch} />
+          {Object.entries(EDITOR_THEMES).flatMap(([group, themes]) => [
+            <ListSubheader key={group}>{group}</ListSubheader>,
+            ...themes.map((t) => (
+              <MenuItem key={t.value} value={t.value}>
+                {t.label}
+              </MenuItem>
+            )),
+          ])}
+        </Select>
       </Box>
     </Box>
   );
 }
-
-const SelectLanguage = ({
-  language,
-  dispatch,
-  setNewLanguage,
-  editName,
-  location,
-  auth,
-}) => {
-  const state = useSelector((state) => state.spaceReducer);
-
-  return (
-    <FormControl sx={{ minWidth: 120, mr: 2 }} size="small">
-      <Select
-        disabled={!auth}
-        value={language}
-        onChange={(e) => {
-          setNewLanguage(e.target.value);
-          socket.emit(ACTIONS.FILE_METADATA_CHANGE, {
-            spaceId: `${location.pathname.split("/")[2]}`,
-            fileLang: e.target.value,
-            fileName: editName,
-          });
-          dispatch({ type: "updateLanguage", payload: e.target.value });
-          dispatch({
-            type: "updateCurrentData",
-            payload: { ...state.currentData, fileLang: e.target.value },
-          });
-        }}
-        displayEmpty
-      >
-        <MenuItem value={"cpp"}>C++</MenuItem>
-        <MenuItem value={"java"}>Java</MenuItem>
-        <MenuItem value={"javascript"}>Javascript</MenuItem>
-        <MenuItem value={"python"}>Python</MenuItem>
-      </Select>
-    </FormControl>
-  );
-};
-
-const SelectTheme = ({ theme, dispatch }) => {
-  return (
-    <FormControl sx={{ minWidth: 120 }} size="small">
-      <Select
-        value={theme}
-        onChange={(e) =>
-          dispatch({ type: "updateTheme", payload: e.target.value })
-        }
-        displayEmpty
-      >
-        <ListSubheader
-          sx={{
-            opacity: 0.5,
-          }}
-        >
-          Light
-        </ListSubheader>
-        <MenuItem value={"githubLight"}>Github Light</MenuItem>
-        <MenuItem value={"tokyoNightDay"}>Tokyo Night Day</MenuItem>
-        <MenuItem value={"xcodeLight"}>Xcode Light</MenuItem>
-        <ListSubheader
-          sx={{
-            opacity: 0.5,
-          }}
-        >
-          Dark
-        </ListSubheader>
-        <MenuItem value={"aura"}>Aura</MenuItem>
-        <MenuItem value={"dracula"}>Dracula</MenuItem>
-        <MenuItem value={"githubDark"}>Github Dark</MenuItem>
-        <MenuItem value={"tokyoNight"}>Tokyo Night</MenuItem>
-        <MenuItem value={"tokyoNightStorm"}>Tokyo Night Storm</MenuItem>
-        <MenuItem value={"vscodeDark"}>VSCode Dark</MenuItem>
-        <MenuItem value={"xcodeDark"}>Xcode Dark</MenuItem>
-      </Select>
-    </FormControl>
-  );
-};
-
-const AdjustFontSize = ({ fontSize, dispatch }) => {
-  return (
-    <Box sx={{ display: "flex", alignItems: "center", mr: 2, ml: 2 }}>
-      <TextDecreaseIcon sx={{ mr: 2, color: "text.primary" }} />
-      <Slider
-        defaultValue={15}
-        size="small"
-        step={1}
-        min={13}
-        max={17}
-        value={fontSize}
-        onChange={(e) =>
-          dispatch({
-            type: "updateFontSize",
-            payload: e.target.value === "" ? "" : Number(e.target.value),
-          })
-        }
-        marks
-        sx={{ minWidth: "100px" }}
-      />
-      <TextIncreaseIcon sx={{ ml: 2, color: "text.primary" }} />
-    </Box>
-  );
-};

@@ -1,62 +1,62 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  Card,
-  CardActions,
-  CardContent,
-  IconButton,
-  Typography,
-  Button,
-  TextField,
-} from "@mui/material";
+import { Box, Button, IconButton, Tooltip, Typography, TextField } from "@mui/material";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
-import EditIcon from "@mui/icons-material/Edit";
-import DeleteIcon from "@mui/icons-material/Delete";
-import RocketLaunchIcon from "@mui/icons-material/RocketLaunch";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import { copySpaceId } from "../../utils/copySpaceId";
 import axiosConfig from "../../utils/axiosConfig";
+import { fonts } from "../../theme";
 
-export default function SpaceCard({
-  item,
-  loggedInUser,
-  setMessage,
-  setSuccess,
-  setError,
-  dispatch,
-}) {
-  const date = new Date(item.createdAt);
+const dateFormat = new Intl.DateTimeFormat(undefined, {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+
+// One row in the spaces list. Rename and delete happen inline in the row.
+export default function SpaceCard({ item, loggedInUser, dispatch, notify }) {
   const navigate = useNavigate();
-
-  const [confirm, setConfirm] = useState(false);
-  const [editSpace, setEditSpace] = useState(false);
+  const [mode, setMode] = useState("view"); // "view" | "rename" | "confirmDelete"
   const [spaceName, setSpaceName] = useState(item.spaceName);
+  const [busy, setBusy] = useState(false);
 
-  const handleDelete = () => {
-    axiosConfig
-      .delete(`/spaces/${item.spaceId}`, {
+  const handleDelete = async () => {
+    setBusy(true);
+    try {
+      const res = await axiosConfig.delete(`/spaces/${item.spaceId}`, {
         headers: { Authorization: `Bearer ${loggedInUser.token}` },
-      })
-      .then((res) => {
-        if (res.status === 201) {
-          dispatch({ type: "updateListSpaces", payload: res.data });
-          dispatch({ type: "updateOriginalSpaces", payload: res.data });
-          setMessage({
-            title: `Session - ${item.spaceName} deleted`
-          });
-          setSuccess(true);
-          setConfirm(false);
-        }
-      })
-      .catch((err) => {
-        setMessage({
-          title: "Cannot delete Session",
-          data: "Please try again later.",
-        });
-        setError(true);
       });
+      dispatch({ type: "setSpaces", payload: res.data });
+      notify("success", `Deleted "${item.spaceName}"`);
+    } catch {
+      notify("error", "Couldn't delete the space", "Please try again.");
+      setBusy(false);
+      setMode("view");
+    }
   };
 
-  const goToSpace = () => {
+  const handleRename = async (e) => {
+    e.preventDefault();
+    const name = spaceName.trim();
+    if (!name || name === item.spaceName) return setMode("view");
+    setBusy(true);
+    try {
+      const res = await axiosConfig.put(`/spaces/${item.spaceId}`, {
+        field: "name",
+        name,
+      });
+      dispatch({ type: "setSpaces", payload: res.data });
+      notify("success", `Renamed to "${name}"`);
+      setMode("view");
+    } catch {
+      notify("error", "Couldn't rename the space", "Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const goToSpace = () =>
     navigate(`/space/${item.spaceId}`, {
       state: {
         spaceId: item.spaceId,
@@ -64,148 +64,111 @@ export default function SpaceCard({
         email: loggedInUser.user.email,
       },
     });
-  };
 
   const handleCopy = () => {
-    const { status, message } = copySpaceId(item.spaceId);
-    setSuccess(status);
-    setMessage(message);
-  };
-
-  const handleEdit = () => {
-    axiosConfig
-      .put(`/spaces/${item.spaceId}`, {
-        field: "name",
-        name: spaceName,
-      })
-      .then((res) => {
-        if (res.status === 201) {
-          dispatch({ type: "updateListSpaces", payload: res.data });
-          dispatch({ type: "updateOriginalSpaces", payload: res.data });
-          setMessage({
-            title: `Session - ${spaceName} updated`
-          });
-          setSuccess(true);
-          setEditSpace(false);
-        }
-      })
-      .catch((err) => {
-        setMessage({
-          title: "Cannot Update Session",
-          data: "Please try again later.",
-        });
-        setError(true);
-      });
+    const { message } = copySpaceId(item.spaceId);
+    notify("success", message.title, message.data);
   };
 
   return (
-    <Card
+    <Box
+      component="li"
       sx={{
-        mb: 2,
-        display: "flex",
-        justifyContent: "space-between",
+        display: "grid",
+        gridTemplateColumns: { xs: "1fr", sm: "minmax(0, 1fr) auto" },
         alignItems: "center",
-        p: 1,
-        boxShadow:
-          "0px 2.3px 4.5px rgba(0, 0, 0, 0.07),0px 6.3px 12.5px rgba(0, 0, 0, 0.046),0px 15.1px 30.1px rgba(0, 0, 0, 0.035),0px 50px 100px rgba(0, 0, 0, 0.024)",
-        backgroundColor: "background.paper",
-        borderRadius: 2,
-        minWidth: "70vw",
+        gap: 2,
+        px: { xs: 2, sm: 3 },
+        py: 2,
+        "& + &": { borderTop: 1, borderColor: "divider" },
+        backgroundColor: mode === "confirmDelete" ? "rgba(255, 122, 138, 0.07)" : "transparent",
       }}
     >
-      <CardContent>
-        {editSpace ? (
+      {mode === "rename" ? (
+        <Box component="form" onSubmit={handleRename} sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
           <TextField
             autoFocus
-            name="name"
-            // sx={{ width: "100%", mb: 1 }}
+            size="small"
+            label="Space name"
             value={spaceName}
             onChange={(e) => setSpaceName(e.target.value)}
+            onKeyDown={(e) => e.key === "Escape" && setMode("view")}
+            sx={{ flex: 1, minWidth: 200 }}
           />
-        ) : (
-          <>
-            <Typography
-              variant="h4"
-              sx={{
-                fontSize: 30,
-                fontWeight: 400,
-                mb: 1,
-                color: "text.primary",
-              }}
+          <Button type="submit" variant="contained" disabled={busy || !spaceName.trim()}>
+            Save
+          </Button>
+          <Button
+            color="inherit"
+            onClick={() => {
+              setSpaceName(item.spaceName);
+              setMode("view");
+            }}
+          >
+            Cancel
+          </Button>
+        </Box>
+      ) : (
+        <Box sx={{ minWidth: 0 }}>
+          <Typography
+            component="h2"
+            sx={{ fontWeight: 600, fontSize: "1.1rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+          >
+            {item.spaceName}
+          </Typography>
+          <Typography variant="body2" sx={{ color: "text.secondary", mt: 0.25, display: "flex", gap: 1.5, flexWrap: "wrap" }}>
+            <span>Created {dateFormat.format(new Date(item.createdAt))}</span>
+            <Box
+              component="span"
+              sx={{ fontFamily: fonts.code, fontSize: "0.8rem", opacity: 0.85 }}
+              title={item.spaceId}
             >
-              {item.spaceName}
-            </Typography>
+              {item.spaceId.slice(0, 8)}
+            </Box>
+          </Typography>
+        </Box>
+      )}
 
-            <Typography
-              variant="p"
-              sx={{ fontSize: 11, color: "text.primary" }}
-            >
-              Created at: {date.toDateString()} {date.toLocaleTimeString()}
-            </Typography>
-          </>
-        )}
-      </CardContent>
-      <CardActions>
-        {confirm ? (
-          <>
-            <Button
-              variant="contained"
-              color="error"
-              sx={{ height: "45px", mr: 2 }}
-              onClick={handleDelete}
-            >
-              Delete
+      {mode === "confirmDelete" ? (
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+          <Typography variant="body2" sx={{ mr: 1 }}>
+            Delete this space and its code?
+          </Typography>
+          <Button variant="contained" color="error" onClick={handleDelete} disabled={busy}>
+            Delete
+          </Button>
+          <Button color="inherit" onClick={() => setMode("view")} disabled={busy}>
+            Cancel
+          </Button>
+        </Box>
+      ) : (
+        mode === "view" && (
+          <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+            <Tooltip title="Copy invite ID">
+              <IconButton onClick={handleCopy} aria-label={`Copy invite ID for ${item.spaceName}`}>
+                <ContentCopyIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+            <Tooltip title="Rename">
+              <IconButton onClick={() => setMode("rename")} aria-label={`Rename ${item.spaceName}`}>
+                <EditOutlinedIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+            <Tooltip title="Delete">
+              <IconButton
+                onClick={() => setMode("confirmDelete")}
+                aria-label={`Delete ${item.spaceName}`}
+                sx={{ "&:hover": { color: "error.main" } }}
+              >
+                <DeleteOutlineIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+            <Button variant="contained" onClick={goToSpace} sx={{ ml: 1 }}>
+              Open
             </Button>
-            <Button
-              variant="outlined"
-              sx={{ height: "45px" }}
-              onClick={() => setConfirm(false)}
-            >
-              Cancel
-            </Button>
-          </>
-        ) : editSpace ? (
-          <>
-            <Button
-              variant="contained"
-              color="warning"
-              sx={{ height: "45px", mr: 2 }}
-              onClick={handleEdit}
-            >
-              Update
-            </Button>
-            <Button
-              variant="outlined"
-              sx={{ height: "45px" }}
-              onClick={() => setEditSpace(false)}
-            >
-              Cancel
-            </Button>
-          </>
-        ) : (
-          <>
-            <IconButton sx={{ color: "text.primary" }} onClick={handleCopy}>
-              <ContentCopyIcon />
-            </IconButton>
-            <IconButton
-              sx={{ color: "text.primary" }}
-              onClick={() => setEditSpace(true)}
-            >
-              <EditIcon />
-            </IconButton>
-            <IconButton
-              sx={{ color: "error.main" }}
-              onClick={() => setConfirm(true)}
-            >
-              <DeleteIcon />
-            </IconButton>
-
-            <IconButton sx={{ color: "success.main" }} onClick={goToSpace}>
-              <RocketLaunchIcon />
-            </IconButton>
-          </>
-        )}
-      </CardActions>
-    </Card>
+          </Box>
+        )
+      )}
+    </Box>
   );
 }

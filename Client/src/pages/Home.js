@@ -1,220 +1,152 @@
-import React, { useState, useEffect, useContext } from "react";
-import {
-  Box,
-  Typography,
-  Button,
-  TextField,
-  Divider,
-  Snackbar,
-  Alert,
-  AlertTitle,
-  IconButton,
-} from "@mui/material";
-import { useNavigate } from "react-router-dom";
-import LoginIcon from "@mui/icons-material/Login";
-import PersonAddIcon from "@mui/icons-material/PersonAdd";
+import React, { useState, useEffect, useRef } from "react";
+import { Box, Typography, TextField, Link, Button } from "@mui/material";
 import LoadingButton from "@mui/lab/LoadingButton";
+import { useNavigate, useSearchParams, Link as RouterLink } from "react-router-dom";
 import axiosConfig from "../utils/axiosConfig";
-import LightModeIcon from "@mui/icons-material/LightMode";
-import DarkModeIcon from "@mui/icons-material/DarkMode";
-import { useTheme } from "@mui/material/styles";
-import { ColorModeContext } from "../context/ColorModeContext";
+import TopBar from "../components/common/TopBar";
+import ColorModeToggle from "../components/common/ColorModeToggle";
+import Toast, { serverErrorText } from "../components/common/Toast";
+import LiveEditorPreview from "../components/home/LiveEditorPreview";
 
 function Home() {
-  const [spaceId, setSpaceId] = useState("");
+  const [searchParams] = useSearchParams();
+  const invited = searchParams.get("space") || "";
+  const [spaceId, setSpaceId] = useState(invited);
   const [name, setName] = useState("");
-  const [error, setError] = useState(false);
-  const [message, setMessage] = useState({ title: "", data: "" });
-  const [disabled, setDisabled] = useState(true);
+  const [toast, setToast] = useState(null);
   const [loading, setLoading] = useState(false);
+  const nameRef = useRef(null);
   const navigate = useNavigate();
-  const colorMode = useContext(ColorModeContext);
-  const theme = useTheme();
 
   useEffect(() => {
-    document.title = "CodEXE";
-  }, []);
+    document.title = "CodEXE: code together, live";
+    if (invited) nameRef.current?.focus();
+  }, [invited]);
 
-  useEffect(() => {
-    if (name && spaceId) {
-      return setDisabled(false);
-    }
-    setDisabled(true);
-  }, [name, spaceId]);
+  const canJoin = spaceId.trim() && name.trim();
 
   const handleJoin = async (e) => {
     e.preventDefault();
+    if (!canJoin || loading) return;
+    const id = spaceId.trim();
     setLoading(true);
     try {
-      const res = await axiosConfig.get(`/spaces/${spaceId}`);
-      if (res.status === 200) {
-        navigate(`/space/${spaceId}`, {
-          state: {
-            name,
-            email: null,
-          },
-        });
-      }
+      await axiosConfig.get(`/spaces/${id}`);
+      navigate(`/space/${id}`, { state: { name: name.trim(), email: null } });
     } catch (err) {
-      if (err?.response?.status === 400) {
-        setMessage({ title: "Error!", data: err.response.data.error });
-      } else {
-        setMessage({ title: "Error!", data: "No server response" });
-      }
-      setError(true);
+      setToast({
+        severity: "error",
+        title: "Couldn't join that space",
+        text: serverErrorText(err, "Check the invite ID and try again."),
+      });
     } finally {
       setLoading(false);
     }
   };
 
-  const handleKey = async (e) => {
-    if (e.code === "Enter") {
-      await handleJoin(e);
-    }
-  };
-
   return (
-    <>
-      <Snackbar
-        open={error}
-        onClose={() => setError(false)}
-        anchorOrigin={{ vertical: "top", horizontal: "right" }}
-        autoHideDuration={3000}
-      >
-        <Alert variant="filled" severity="error" sx={{ width: "100%" }}>
-          <AlertTitle>{message.title}</AlertTitle>
-          {message.data}
-        </Alert>
-      </Snackbar>
+    <Box sx={{ minHeight: "100dvh", display: "flex", flexDirection: "column" }}>
+      <Toast toast={toast} onClose={() => setToast(null)} />
+
+      <TopBar>
+        <ColorModeToggle />
+        <Button component={RouterLink} to="/login" color="inherit">
+          Log in
+        </Button>
+        <Button
+          component={RouterLink}
+          to="/register"
+          variant="outlined"
+          sx={{ display: { xs: "none", sm: "inline-flex" } }}
+        >
+          Create account
+        </Button>
+      </TopBar>
 
       <Box
+        component="main"
         sx={{
-          backgroundColor: "background.default",
-          height: "100vh",
-          display: "flex",
-          justifyContent: "center",
+          flex: 1,
+          display: "grid",
+          gridTemplateColumns: { xs: "1fr", md: "minmax(0, 5fr) minmax(0, 6fr)" },
           alignItems: "center",
+          gap: { xs: 6, md: 8 },
+          px: { xs: 2.5, md: 6, lg: 10 },
+          py: { xs: 4, md: 6 },
+          maxWidth: 1440,
+          width: "100%",
+          mx: "auto",
         }}
       >
-        <Box
-          sx={{
-            minWidth: "30vw",
-            backgroundColor: "background.paper",
-            borderRadius: 2,
-            display: "flex",
-            flexDirection: "column",
-            p: 4,
-            boxShadow: "0px 4px 12px rgba(0, 0, 0, 0.1)",
-          }}
-        >
+        <Box sx={{ maxWidth: 480 }}>
+          <Typography variant="h1" component="h1">
+            Code together,
+            <br />
+            in one file.
+          </Typography>
+          <Typography
+            sx={{ mt: 2.5, mb: 4, color: "text.secondary", fontSize: "1.125rem", maxWidth: "38ch" }}
+          >
+            Share an invite ID and everyone edits the same code, live. Joining
+            doesn't need an account.
+          </Typography>
+
           <Box
-            sx={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-            }}
+            component="form"
+            onSubmit={handleJoin}
+            noValidate
+            sx={{ display: "flex", flexDirection: "column", gap: 2 }}
           >
-            <Box
-                component="img"
-                sx={{
-                  height: "60px",
-                  width: "70px",
-                }}
-                alt="No spaces found"
-                src="/logo1.png"
-              />
-
-            <IconButton onClick={colorMode.toggleColorMode}>
-              {theme.palette.mode === "light" ? (
-                <DarkModeIcon sx={{ fontSize: 30 }} />
-              ) : (
-                <LightModeIcon sx={{ fontSize: 30 }} />
-              )}
-            </IconButton>
-          </Box>
-
-          <Typography
-            variant="h2"
-            sx={{
-              fontSize: 20,
-              fontWeight: 500,
-              mt: 3,
-              mb: 2,
-              color: "text.primary",
-            }}
-          >
-            Join an Already Running Session....
-          </Typography>
-
-          <Box sx={{ display: "flex", flexDirection: "column" }}>
+            {invited && (
+              <Typography variant="body2" sx={{ color: "primary.main" }}>
+                You've been invited to a space. Enter your name to join.
+              </Typography>
+            )}
             <TextField
-              autoFocus
-              name="spaceId"
+              label="Invite ID"
               value={spaceId}
-              placeholder="Paste Invite ID"
-              sx={{ width: "100%", mb: 2 }}
               onChange={(e) => setSpaceId(e.target.value)}
-              onKeyUp={!disabled ? handleKey : null}
+              autoFocus={!invited}
+              autoComplete="off"
+              inputProps={{ spellCheck: false, style: { fontFamily: '"JetBrains Mono", monospace' } }}
             />
-
             <TextField
-              name="name"
-              placeholder="Enter name"
+              label="Your name"
               value={name}
-              sx={{ width: "100%", mb: 2 }}
+              inputRef={nameRef}
               onChange={(e) => setName(e.target.value)}
-              onKeyUp={!disabled ? handleKey : null}
+              helperText="Shown to others in the space."
+              autoComplete="given-name"
             />
-          </Box>
-          <LoadingButton
-            loading={loading}
-            variant="contained"
-            onClick={handleJoin}
-            sx={{
-              height: "45px",
-              display: "block",
-              mb: 3,
-              mt: 1,
-            }}
-            disabled={disabled}
-          >
-            Join
-          </LoadingButton>
-
-          <Divider sx={{ my: 3 }} />
-
-          <Typography
-            variant="h2"
-            sx={{
-              fontSize: 20,
-              fontWeight: 500,
-              mb: 2,
-              color: "text.primary",
-            }}
-          >
-            Create a Session
-          </Typography>
-          <Box sx={{ display: "flex", justifyContent: "space-between" }}>
-            <Button
+            <LoadingButton
+              type="submit"
+              size="large"
               variant="contained"
-              sx={{ height: "45px", flexGrow: 1, mr: 1 }}
-              startIcon={<LoginIcon />}
-              onClick={() => navigate("/login")}
+              loading={loading}
+              disabled={!canJoin}
             >
-              Login
-            </Button>
-            <Button
-              variant="outlined"
-              sx={{ height: "45px", flexGrow: 1 }}
-              startIcon={<PersonAddIcon />}
-              onClick={() => navigate("/register")}
-            >
-              Register
-            </Button>
+              Join space
+            </LoadingButton>
           </Box>
+
+          <Typography variant="body2" sx={{ mt: 3, color: "text.secondary" }}>
+            To create and save your own spaces,{" "}
+            <Link component={RouterLink} to="/login" color="secondary">
+              log in
+            </Link>{" "}
+            or{" "}
+            <Link component={RouterLink} to="/register" color="secondary">
+              create an account
+            </Link>
+            .
+          </Typography>
+        </Box>
+
+        <Box sx={{ display: "flex", justifyContent: { xs: "center", md: "flex-end" } }}>
+          <LiveEditorPreview />
         </Box>
       </Box>
-    </>
+    </Box>
   );
 }
 

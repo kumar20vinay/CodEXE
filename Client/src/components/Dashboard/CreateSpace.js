@@ -1,142 +1,124 @@
-import { useEffect } from "react";
-import { Box, Button, IconButton, Typography, TextField } from "@mui/material";
+import React, { useEffect, useState } from "react";
+import {
+  Box,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  IconButton,
+  TextField,
+  Tooltip,
+  Typography,
+} from "@mui/material";
+import LoadingButton from "@mui/lab/LoadingButton";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
-import React from "react";
+import { v4 as uuidv4 } from "uuid";
 import axiosConfig from "../../utils/axiosConfig";
 import { copySpaceId } from "../../utils/copySpaceId";
-import CloseIcon from "@mui/icons-material/Close";
-import { v4 as uuidv4 } from "uuid";
+import { serverErrorText } from "../common/Toast";
+import { fonts } from "../../theme";
 
-export default function CreateSpace({
-  spaceId,
-  spaceName,
-  dispatch,
-  setError,
-  setMessage,
-  loggedInUser,
-  setSuccess,
-  showCreateSpaceBackdrop,
-}) {
+export default function CreateSpace({ open, loggedInUser, dispatch, notify }) {
+  const [spaceId, setSpaceId] = useState("");
+  const [spaceName, setSpaceName] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  // Each time the dialog opens, start fresh with a new invite ID.
   useEffect(() => {
-    if (showCreateSpaceBackdrop) {
-      const id = uuidv4();
-      dispatch({ type: "updateSpaceId", payload: id });
+    if (open) {
+      setSpaceId(uuidv4());
+      setSpaceName("");
     }
+  }, [open]);
 
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showCreateSpaceBackdrop]);
+  const close = () => dispatch({ type: "closeDialog" });
 
-  const handleCreate = () => {
-    if (!spaceName) {
-      setError(true);
-      setMessage({ title: ":(", data: "Name cannot be empty" });
-      return;
-    }
-
-    axiosConfig
-      .post(
+  const handleCreate = async (e) => {
+    e.preventDefault();
+    const name = spaceName.trim();
+    if (!name || loading) return;
+    setLoading(true);
+    try {
+      const res = await axiosConfig.post(
         "/spaces",
-        { spaceId, spaceName },
-        {
-          headers: { Authorization: `Bearer ${loggedInUser.token}` },
-        }
-      )
-      .then((res) => {
-        if (res.status === 200) {
-          dispatch({ type: "updateListSpaces", payload: res.data });
-          dispatch({ type: "updateOriginalSpaces", payload: res.data });
-          dispatch({ type: "handleCreateBackdrop", payload: false });
-          dispatch({ type: "updateSpaceName", payload: "" });
-        }
-      });
+        { spaceId, spaceName: name },
+        { headers: { Authorization: `Bearer ${loggedInUser.token}` } }
+      );
+      dispatch({ type: "setSpaces", payload: res.data });
+      close();
+      notify("success", `Created "${name}"`, "Copy its invite ID from the list to share it.");
+    } catch (err) {
+      notify("error", "Couldn't create the space", serverErrorText(err, "Please try again."));
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleCopy = () => {
-    const { status, message } = copySpaceId(spaceId);
-    setSuccess(status);
-    setMessage(message);
+    const { message } = copySpaceId(spaceId);
+    notify("success", message.title, message.data);
   };
 
   return (
-    <Box
-      sx={{
-        minWidth: "30vw",
-        backgroundColor: "background.paper",
-        borderRadius: 2,
-        display: "flex",
-        flexDirection: "column",
-        p: 3,
-      }}
-    >
-      <Box
-        sx={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-        }}
-      >
-        <Typography
-          variant="h2"
-          sx={{
-            color: "text.primary",
-            fontSize: 30,
-            fontWeight: 700,
-            pb: 4,
-          }}
-        >
-          Provide space name.
-        </Typography>
-
-        <IconButton
-          sx={{ color: "primary.main", mb: 4 }}
-          onClick={() =>
-            dispatch({ type: "handleCreateBackdrop", payload: false })
-          }
-        >
-          <CloseIcon sx={{ color: "error.main" }} />
-        </IconButton>
+    <Dialog open={open} onClose={close} fullWidth maxWidth="xs">
+      <Box component="form" onSubmit={handleCreate} noValidate>
+        <DialogTitle sx={{ fontWeight: 600, fontSize: "1.35rem", pb: 0.5 }}>
+          New space
+        </DialogTitle>
+        <DialogContent>
+          <Typography sx={{ color: "text.secondary", mb: 3 }}>
+            Everyone with the invite ID can open and edit this space.
+          </Typography>
+          <TextField
+            autoFocus
+            fullWidth
+            label="Space name"
+            placeholder="e.g. Interview prep"
+            value={spaceName}
+            onChange={(e) => setSpaceName(e.target.value)}
+          />
+          <Typography variant="body2" sx={{ color: "text.secondary", mt: 3, mb: 0.75 }}>
+            Invite ID
+          </Typography>
+          <Box
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 1,
+              pl: 1.5,
+              py: 0.5,
+              borderRadius: 1,
+              border: 1,
+              borderColor: "divider",
+              backgroundColor: "background.default",
+            }}
+          >
+            <Typography sx={{ fontFamily: fonts.code, fontSize: "0.82rem", overflow: "hidden", textOverflow: "ellipsis" }}>
+              {spaceId}
+            </Typography>
+            <Tooltip title="Copy invite ID">
+              <IconButton onClick={handleCopy} aria-label="Copy invite ID">
+                <ContentCopyIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          </Box>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 3 }}>
+          <Button color="inherit" onClick={close}>
+            Cancel
+          </Button>
+          <LoadingButton
+            type="submit"
+            variant="contained"
+            loading={loading}
+            disabled={!spaceName.trim()}
+          >
+            Create space
+          </LoadingButton>
+        </DialogActions>
       </Box>
-
-      <TextField
-        disabled
-        name="spaceId"
-        placeholder="Paste Invite ID"
-        sx={{ width: "100%", mb: 1 }}
-        value={spaceId}
-        onChange={(e) =>
-          dispatch({ type: "updateSpaceId", payload: e.target.value })
-        }
-      />
-
-      <TextField
-        autoFocus
-        name="name"
-        placeholder="Enter name"
-        sx={{ width: "100%", mb: 2 }}
-        value={spaceName}
-        onChange={(e) =>
-          dispatch({ type: "updateSpaceName", payload: e.target.value })
-        }
-      />
-
-      <Box sx={{ display: "flex", justifyContent: "space-between" }}>
-        <Button
-          variant="contained"
-          sx={{ height: "43px", mr: 2 }}
-          onClick={handleCreate}
-        >
-          Create
-        </Button>
-
-        <Button
-          variant="outlined"
-          sx={{ height: "43px" }}
-          onClick={handleCopy}
-          startIcon={<ContentCopyIcon />}
-        >
-          Space Id
-        </Button>
-      </Box>
-    </Box>
+    </Dialog>
   );
 }

@@ -1,6 +1,5 @@
-import { useCallback, useState, useEffect } from "react";
+import { useCallback } from "react";
 import CodeMirror from "@uiw/react-codemirror";
-import { Box } from "@mui/material";
 import { pythonLanguage } from "@codemirror/lang-python";
 import { javascriptLanguage } from "@codemirror/lang-javascript";
 import { cppLanguage } from "@codemirror/lang-cpp";
@@ -41,54 +40,30 @@ const themeExtensions = {
 export default function Editor({ spaceId }) {
   const dispatch = useDispatch();
   const state = useSelector((state) => state.spaceReducer);
-  const [pos, setPos] = useState("1:1");
-  const [codeChange, setCodeChange] = useState("");
 
-  const onChange = useCallback((value, viewUpdate) => {
-    setCodeChange(viewUpdate.state.toJSON().doc);
-    socket.emit(ACTIONS.CODE_CHANGE, {
-      spaceId,
-      change: viewUpdate.state.toJSON().doc,
-    });
-    // eslint-disable-next-line
-  }, []);
-
-  useEffect(() => {
-    if (codeChange.length > 0) {
-      dispatch({
-        type: "updateCurrentData",
-        payload: { ...state.currentData, fileData: codeChange },
-      });
-    }
-
-    // eslint-disable-next-line
-  }, [codeChange]);
-
-  useEffect(() => {
-    dispatch({
-      type: "updateCursorPosition",
-      payload: pos,
-    });
-
-    // eslint-disable-next-line
-  }, [pos]);
+  const onChange = useCallback(
+    (value) => {
+      dispatch({ type: "patchCurrentData", payload: { fileData: value } });
+      socket.emit(ACTIONS.CODE_CHANGE, { spaceId, change: value });
+    },
+    [dispatch, spaceId]
+  );
 
   return (
-    <Box>
-      <CodeMirror
-        value={state.currentData?.fileData}
-        autoFocus={true}
-        onStatistics={(data) => {
-          setPos(`${data.line.number}:${data.line.to - data.line.from + 1}`);
-        }}
-        height="calc(100vh - 128px)"
-        theme={themeExtensions[state.theme]}
-        extensions={[...languageExtensions[state.language]]}
-        onChange={onChange}
-        style={{
-          fontSize: state.fontSize,
-        }}
-      />
-    </Box>
+    <CodeMirror
+      value={state.currentData?.fileData}
+      autoFocus
+      height="100%"
+      style={{ height: "100%", fontSize: state.fontSize }}
+      theme={themeExtensions[state.theme] || aura}
+      extensions={languageExtensions[state.language] || languageExtensions.javascript}
+      onChange={onChange}
+      onStatistics={(data) =>
+        dispatch({
+          type: "updateCursorPosition",
+          payload: `${data.line.number}:${data.selectionAsSingle.head - data.line.from + 1}`,
+        })
+      }
+    />
   );
 }

@@ -1,197 +1,182 @@
 import { useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { Navigate, useLocation, useParams, Link as RouterLink } from "react-router-dom";
+import { Box, Button, Typography } from "@mui/material";
+import { keyframes } from "@mui/system";
+import { useDispatch, useSelector } from "react-redux";
 import { useAxios } from "../hooks/useAxios";
-import {
-  Box,
-  Backdrop,
-  CircularProgress,
-  Typography,
-  Snackbar,
-  Alert,
-  AlertTitle,
-} from "@mui/material";
 import SpaceHeader from "../components/space/SpaceHeader";
 import CodeArea from "../components/space/CodeArea";
+import BrandMark from "../components/common/BrandMark";
 import useAuth from "../hooks/useAuth";
+import useLocalStorage from "../hooks/useLocalStorage";
 import { socket } from "../socket";
 import ACTIONS from "../utils/Actions";
-import { useDispatch, useSelector } from "react-redux";
-import useLocalStorage from "../hooks/useLocalStorage";
 
+// Who is joining: from the page that navigated here, or the logged-in user.
+// Someone opening a shared link without either is sent home to enter a name.
 function Space() {
   const { auth } = useAuth();
-  const [loadError, setLoadError] = useState(false);
-  const [loadingScreen, setLoadingScreen] = useState(true);
   const location = useLocation();
+  const { spaceId } = useParams();
+
+  const identity = location.state?.name
+    ? { name: location.state.name, email: location.state.email ?? null }
+    : auth
+    ? { name: auth.user.name, email: auth.user.email }
+    : null;
+
+  if (!identity) {
+    return <Navigate to={`/?space=${encodeURIComponent(spaceId)}`} replace />;
+  }
+  return <SpaceRoom spaceId={spaceId} identity={identity} />;
+}
+
+const pulse = keyframes`50% { opacity: 0.45; transform: scale(0.96); }`;
+
+function SpaceStatus({ title, text, action }) {
+  return (
+    <Box
+      sx={{
+        minHeight: "100dvh",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        textAlign: "center",
+        gap: 1.5,
+        px: 3,
+      }}
+    >
+      <BrandMark
+        size={64}
+        sx={action ? { mb: 2 } : { mb: 2, animation: `${pulse} 1.8s ease-in-out infinite` }}
+      />
+      <Typography variant="h3" component="h1" role="status">
+        {title}
+      </Typography>
+      {text && <Typography sx={{ color: "text.secondary", maxWidth: "42ch" }}>{text}</Typography>}
+      {action}
+    </Box>
+  );
+}
+
+function SpaceRoom({ spaceId, identity }) {
+  const { auth } = useAuth();
   const dispatch = useDispatch();
   const state = useSelector((state) => state.spaceReducer);
-
+  const [loaded, setLoaded] = useState(false);
+  const [slow, setSlow] = useState(false);
   // eslint-disable-next-line
   const [localUser, setLocalUser] = useLocalStorage("user", null);
-  const [codeChange, setCodeChange] = useState("");
 
-  const { response, error } = useAxios({
-    method: "GET",
-    url: `/spaces/${location.pathname.split("/")[2]}`,
-  });
+  const { response, error } = useAxios({ method: "GET", url: `/spaces/${spaceId}` });
 
   useEffect(() => {
-    document.title =
-      state.spaceName.length === 0 ? "Loading..." : state.spaceName;
+    document.title = state.spaceName ? `${state.spaceName} | CodEXE` : "Opening space… | CodEXE";
   }, [state.spaceName]);
+
+  // The free server sleeps when idle; say so if the first load is slow.
+  useEffect(() => {
+    const id = setTimeout(() => setSlow(true), 6000);
+    return () => clearTimeout(id);
+  }, []);
 
   useEffect(() => {
     socket.connect();
+    socket.emit(ACTIONS.JOIN, { spaceId, name: identity.name, email: identity.email });
+
+    const onUsers = (activeUsers) =>
+      dispatch({ type: "updateActiveUsers", payload: activeUsers });
+    const onCode = ({ change }) => {
+      if (change) dispatch({ type: "patchCurrentData", payload: { fileData: change } });
+    };
+    const onMeta = ({ fileLang, fileName }) => {
+      dispatch({ type: "patchCurrentData", payload: { fileLang, fileName } });
+      dispatch({ type: "updateLanguage", payload: fileLang });
+    };
+    const onLeft = ({ activeUsers }) =>
+      dispatch({ type: "updateActiveUsers", payload: activeUsers });
+
+    socket.on(ACTIONS.JOINED, onUsers);
+    socket.on(ACTIONS.SYNC_CODE, onCode);
+    socket.on(ACTIONS.SYNC_FILE_METADATA, onMeta);
+    socket.on(ACTIONS.LEFT, onLeft);
+
     return () => {
+      socket.off(ACTIONS.JOINED, onUsers);
+      socket.off(ACTIONS.SYNC_CODE, onCode);
+      socket.off(ACTIONS.SYNC_FILE_METADATA, onMeta);
+      socket.off(ACTIONS.LEFT, onLeft);
       socket.disconnect();
     };
-  }, []);
-
-  useEffect(() => {
-    socket.emit(ACTIONS.JOIN, {
-      spaceId: location.pathname.split("/")[2],
-      name: location.state.name,
-      email: location.state.email,
-    });
-
-    socket.on(ACTIONS.JOINED, (activeUsers) => {
-      dispatch({
-        type: "updateActiveUsers",
-        payload: activeUsers,
-      });
-    });
-
-    socket.on(ACTIONS.SYNC_CODE, ({ change }) => {
-      setCodeChange(change);
-    });
-
-    socket.on(ACTIONS.SYNC_FILE_METADATA, ({ fileLang, fileName }) => {
-      dispatch({
-        type: "updateCurrentData",
-        payload: { ...state.currentData, fileLang, fileName },
-      });
-      dispatch({ type: "updateLanguage", payload: fileLang });
-    });
-
-    socket.on(ACTIONS.LEFT, ({ activeUsers, name }) => {
-      dispatch({
-        type: "updateActiveUsers",
-        payload: activeUsers,
-      });
-    });
-
     // eslint-disable-next-line
-  }, []);
-
-  useEffect(() => {
-    if (codeChange.length > 0) {
-      dispatch({
-        type: "updateCurrentData",
-        payload: { ...state.currentData, fileData: codeChange },
-      });
-    }
-
-    // eslint-disable-next-line
-  }, [codeChange]);
+  }, [spaceId]);
 
   useEffect(() => {
     dispatch({
       type: "updateTheme",
-      payload: localUser ? localUser.user.theme : state.theme,
+      payload: localUser?.user?.theme || state.theme,
     });
-    if (error !== undefined) {
-      dispatch({
-        type: "updateMessage",
-        payload: {
-          title: "Cannot connect to server at the moment!",
-          data: "Try again later",
-        },
-      });
-      setLoadError(true);
-      return;
-    }
-
     if (response === undefined) return;
 
-    dispatch({ type: "updateSpaceName", payload: response.data.spaceName });
-    dispatch({ type: "updateSpaceData", payload: response.data.spaceData });
-    dispatch({ type: "updateActiveUsers", payload: response.data.activeUsers });
-
-    dispatch({
-      type: "updateCurrentData",
-      payload: response.data.spaceData[0],
-    });
-    dispatch({
-      type: "updateLanguage",
-      payload: response.data.spaceData[0].fileLang,
-    });
-    setLoadingScreen(false);
-
+    const { spaceName, spaceData, activeUsers } = response.data;
+    dispatch({ type: "updateSpaceName", payload: spaceName });
+    dispatch({ type: "updateSpaceData", payload: spaceData });
+    dispatch({ type: "updateActiveUsers", payload: activeUsers });
+    dispatch({ type: "updateCurrentData", payload: spaceData[0] });
+    dispatch({ type: "updateLanguage", payload: spaceData[0].fileLang });
+    setLoaded(true);
     // eslint-disable-next-line
-  }, [response, error]);
+  }, [response]);
 
   useEffect(() => {
     if (state.currentData) {
-      const ind = state.spaceData.findIndex(
-        (item) => item._id === state.currentData._id
-      );
-      const newSpaceData = state.spaceData;
+      const ind = state.spaceData.findIndex((item) => item._id === state.currentData._id);
+      if (ind === -1) return;
+      const newSpaceData = [...state.spaceData];
       newSpaceData[ind] = state.currentData;
-
       dispatch({ type: "updateSpaceData", payload: newSpaceData });
     }
-
     // eslint-disable-next-line
   }, [state.currentData]);
 
+  if (error !== undefined) {
+    return (
+      <SpaceStatus
+        title="This space couldn't be opened"
+        text={
+          error?.response
+            ? "The invite ID may be wrong, or the space was deleted."
+            : "Couldn't reach the server. Check your connection and try again."
+        }
+        action={
+          <Button
+            component={RouterLink}
+            to={auth ? "/dashboard" : "/"}
+            variant="contained"
+            sx={{ mt: 2 }}
+          >
+            {auth ? "Back to your spaces" : "Back to home"}
+          </Button>
+        }
+      />
+    );
+  }
+
+  if (!loaded) {
+    return (
+      <SpaceStatus
+        title="Opening space…"
+        text={slow ? "The server is waking up after being idle. This can take up to a minute." : null}
+      />
+    );
+  }
+
   return (
-    <>
-      <Backdrop
-        sx={{
-          backgroundColor: "background.default",
-          zIndex: 2,
-          display: "flex",
-          flexDirection: "column",
-        }}
-        open={loadingScreen}
-      >
-        <CircularProgress size={100} />
-        <Typography
-          variant="h1"
-          sx={{ color: "text.primary", fontSize: 35, fontWeight: 700, mt: 5 }}
-        >
-          Loading Space...
-        </Typography>
-      </Backdrop>
-
-      <Snackbar
-        open={loadError}
-        onClose={() => setLoadError(false)}
-        anchorOrigin={{ vertical: "top", horizontal: "right" }}
-        autoHideDuration={3000}
-      >
-        <Alert variant="filled" severity="error" sx={{ width: "100%" }}>
-          <AlertTitle>{state.message.title}</AlertTitle>
-          {state.message.data}
-        </Alert>
-      </Snackbar>
-
-      <Box
-        sx={{
-          display: "flex",
-          flexDirection: "column",
-          height: "100vh",
-          backgroundColor: "background.default",
-        }}
-      >
-        <Box sx={{ flex: "0 0 auto", p: 1 }}>
-          <SpaceHeader loggedInUser={auth} />
-        </Box>
-        <Box sx={{ flex: "1 1 auto", p: 1 }}>
-          <CodeArea spaceId={location.pathname.split("/")[2]} />
-        </Box>
-      </Box>
-    </>
+    <Box sx={{ display: "flex", flexDirection: "column", height: "100dvh" }}>
+      <SpaceHeader loggedInUser={auth} spaceId={spaceId} identity={identity} />
+      <CodeArea spaceId={spaceId} />
+    </Box>
   );
 }
 

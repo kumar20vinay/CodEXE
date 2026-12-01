@@ -14,6 +14,9 @@ const ACTIONS = {
   COLLAB_AWARENESS: "collab:awareness",
   COLLAB_AWARENESS_QUERY: "collab:awareness-query",
   COLLAB_ERROR: "collab:error",
+  // Code runs in the runner's browser; the space sees who ran it and the output.
+  RUN_START: "run:start",
+  RUN_RESULT: "run:result",
 };
 
 module.exports = ACTIONS;

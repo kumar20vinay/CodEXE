@@ -47,6 +47,32 @@ const io = socketio(server, {
 // const Date = moment().format();
 attachCollab(io);
 
+// Code runs in the browser of whoever presses Run; the server only passes the
+// result on to the rest of the space. The room and the name come from this
+// socket's own join, never from the message, and the output is size-capped.
+const MAX_RUN_OUTPUT = 64 * 1024;
+const RUN_OUTCOMES = ["ok", "error", "compileError", "timeout", "stopped"];
+
+function cleanRunResult(result) {
+    let room = MAX_RUN_OUTPUT;
+    const chunks = [];
+    for (const chunk of Array.isArray(result.chunks) ? result.chunks : []) {
+        if (room <= 0) break;
+        if (typeof chunk?.text !== "string") continue;
+        const text = chunk.text.slice(0, room);
+        room -= text.length;
+        chunks.push({ stream: chunk.stream === "err" ? "err" : "out", text });
+    }
+    return {
+        language: String(result.language).slice(0, 20),
+        chunks,
+        exitCode: Number.isInteger(result.exitCode) ? result.exitCode : null,
+        phase: result.phase === "compile" ? "compile" : "run",
+        outcome: RUN_OUTCOMES.includes(result.outcome) ? result.outcome : "error",
+        timeMs: Math.max(0, Math.round(Number(result.timeMs)) || 0),
+    };
+}
+
 // Who is in a space is worked out from the sockets connected to it right now,
 // not stored, so a refresh or a closed tab can never leave a stale entry.
 // One person with several tabs open counts once. All of a space's sockets are
@@ -90,6 +116,22 @@ io.on("connection", (socket) => {
         }
     };
 
+    socket.on(ACTIONS.RUN_START, ({ language } = {}) => {
+        const { spaceId, user } = socket.data;
+        if (!spaceId) return;
+        socket.broadcast
+            .to(spaceId)
+            .emit(ACTIONS.RUN_START, { name: user.name, language: String(language).slice(0, 20) });
+    });
+
+    socket.on(ACTIONS.RUN_RESULT, (result) => {
+        const { spaceId, user } = socket.data;
+        if (!spaceId || !result || typeof result !== "object") return;
+        socket.broadcast
+            .to(spaceId)
+            .emit(ACTIONS.RUN_RESULT, { name: user.name, ...cleanRunResult(result) });
+    });
+
     // User leaves with the Leave button, or by refreshing / closing the tab
     socket.on(ACTIONS.LEAVE, leave);
     socket.on("disconnect", leave);
@@ -97,14 +139,20 @@ io.on("connection", (socket) => {
     socket.on(
         ACTIONS.FILE_METADATA_CHANGE,
         async({ spaceId, fileLang, fileName }) => {
-            const res = await Space.findOne({ spaceId });
-            res.spaceData[0].fileLang = fileLang;
-            res.spaceData[0].fileName = fileName;
-            await res.save();
+            try {
+                const res = await Space.findOne({ spaceId });
+                if (!res?.spaceData?.length) return;
+                res.spaceData[0].fileLang = fileLang;
+                res.spaceData[0].fileName = fileName;
+                await res.save();
 
-            socket.broadcast
-                .to(spaceId)
-                .emit(ACTIONS.SYNC_FILE_METADATA, { fileName, fileLang });
+                socket.broadcast
+                    .to(spaceId)
+                    .emit(ACTIONS.SYNC_FILE_METADATA, { fileName, fileLang });
+            } catch (e) {
+                // An unhandled rejection here would take the whole server down.
+                console.log(e);
+            }
         }
     );
 });

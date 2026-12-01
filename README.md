@@ -22,14 +22,20 @@ Introducing **CodEXE**, an online code collaboration platform. Multiple users ca
 5. **Registration Not Compulsory:**
    Anyone with an invitation ID can join a space without registering.
 
-### Future Development
-1. **Compiler Integration:**
-   Run code remotely from the editor for better collaboration.
+6. **Run Code:**
+   Press **Run** (or Ctrl/⌘+Enter) to compile and run the file, with your own input (stdin). Everyone in the space sees who ran it and the output. Code runs on the computer of whoever pressed Run, inside the browser, so there is no server queue and nobody's code can reach the server:
+   - **JavaScript:** a Web Worker. `readline()` / `prompt()` and `require("fs").readFileSync(0)` read the input.
+   - **Python:** [Pyodide](https://pyodide.org) (CPython in WebAssembly). Packages it ships, such as numpy, load on import.
+   - **C++:** [YoWASP Clang](https://github.com/YoWASP/clang) compiles to WebAssembly (C++20, `-O2`, `<bits/stdc++.h>` available). Exceptions are not supported: a `throw` ends the program.
+   - **Java:** OpenJDK's `javac` plus [TeaVM](https://teavm.org), in `Client/public/runners/teavm/`. TeaVM supports most of the standard library, not all of it.
 
-2. **Chat and Voice Call Integration:**
+   The first run of a language downloads its toolchain once (Python about 6 MB, Java about 7 MB, C++ about 20 MB); after that the browser cache serves it. A program may run for 10 seconds, and output is capped at 64 KB.
+
+### Future Development
+1. **Chat and Voice Call Integration:**
    A chat sidebar and voice calls, so collaborators can talk while they code.
 
-3. **Local File Download:**
+2. **Local File Download:**
    Download the code file without copying and pasting it.
 
 ### Technologies
@@ -44,6 +50,7 @@ Introducing **CodEXE**, an online code collaboration platform. Multiple users ca
 ```
 CodEXE/
 ├── Client/        React app (Create React App)
+│   └── public/runners/   Web Workers that compile and run code in the browser
 ├── Server/        Express + Socket.io API
 └── render.yaml    Render deployment config for the server
 ```

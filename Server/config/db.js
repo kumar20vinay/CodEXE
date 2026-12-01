@@ -6,8 +6,10 @@ const connectDB = async () => {
     const conn = await mongoose.connect(process.env.MONGO_SERVER_URI);
     console.log(`MongoDB Connected: ${process.env.PORT}`.cyan.underline);
   } catch (e) {
-    console.log(e);
-    process.exit(1);
+    console.error("MongoDB connection failed:", e.message);
+    // Exiting kills the Vercel function (500 FUNCTION_INVOCATION_FAILED);
+    // only exit when running as a standalone server.
+    if (!process.env.VERCEL) process.exit(1);
   }
 };
 
